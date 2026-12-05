@@ -1,0 +1,319 @@
+"""Query construction for the read-only surface.
+
+Structured flags become parameterised SQL. ``--sql`` is the escape hatch and is
+executed on the same read-only connection (ADR-0004).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+from rackhound import arch
+
+
+class StaleCatalog(RuntimeError):
+    """The catalog is older than the operator is willing to accept."""
+
+
+@dataclass
+class FindSpec:
+    category: tuple[str, ...] = ()
+    arch: tuple[str, ...] = ()
+    threads_gte: int | None = None
+    cores_gte: int | None = None
+    memory_gte: int | None = None
+    make: str | None = None
+    model: str | None = None
+    datacentre: tuple[str, ...] = ()
+    location: str | None = None
+    media: tuple[str, ...] = ()
+    nvme_gte: int | None = None
+    rotational_gte: int | None = None
+    text: str | None = None
+    link_kind: str | None = None
+    limit: int = 50
+    order: str = "memory"
+    sql: str | None = None
+    sql_params: Sequence[Any] = field(default_factory=tuple)
+
+
+_DEVICE_CTE = """
+WITH dev AS (
+    SELECT
+        di.machine_id,
+        SUM(CASE WHEN dm.category = 'storage' AND dm.media = 'nvme'
+                 THEN di.count ELSE 0 END) AS nvme,
+        SUM(CASE WHEN dm.category = 'storage' AND dm.media = 'rotational'
+                 THEN di.count ELSE 0 END) AS rotational,
+        SUM(CASE WHEN dm.category = 'storage' AND dm.media = 'ssd'
+                 THEN di.count ELSE 0 END) AS ssd
+    FROM device_instance di
+    JOIN device_model dm ON dm.id = di.device_model_id
+    GROUP BY di.machine_id
+)
+"""
+
+_BASE = """
+SELECT
+    m.canonical_id,
+    m.make,
+    m.model,
+    m.arch_canonical AS arch,
+    m.category,
+    m.cpu_threads,
+    m.memory_total_bytes AS memory,
+    m.cpu_model,
+    coalesce(p.datacentre, l.name) AS location,
+    p.rack,
+    coalesce(d.nvme, 0) AS nvme,
+    coalesce(d.rotational, 0) AS rotational,
+    coalesce(d.ssd, 0) AS ssd
+FROM machine m
+LEFT JOIN dev d ON d.machine_id = m.canonical_id
+LEFT JOIN location l ON l.id = m.location_id
+LEFT JOIN (
+    SELECT machine_id, max(datacentre) AS datacentre, max(rack) AS rack
+    FROM placement GROUP BY machine_id
+) p ON p.machine_id = m.canonical_id
+"""
+
+_ORDERS = {
+    "memory": "memory DESC NULLS LAST, m.canonical_id",
+    "threads": "cpu_threads DESC NULLS LAST, m.canonical_id",
+    "id": "m.canonical_id",
+    "location": "location, m.canonical_id",
+}
+
+
+def _fts_query(text: str) -> str:
+    words = [word for word in text.replace('"', " ").split() if word]
+    return " ".join(f'"{word}"' for word in words) or '""'
+
+
+def build_find(
+    spec: FindSpec, connection: sqlite3.Connection | None = None
+) -> tuple[str, list[Any]]:
+    if spec.sql:
+        return spec.sql, list(spec.sql_params)
+
+    where: list[str] = []
+    params: list[Any] = []
+    join = ""
+
+    if spec.category:
+        where.append("m.category IN (" + ",".join("?" * len(spec.category)) + ")")
+        params.extend(spec.category)
+    if spec.arch:
+        canonical = sorted({arch.canonical(name) or name for name in spec.arch})
+        where.append("m.arch_canonical IN (" + ",".join("?" * len(canonical)) + ")")
+        params.extend(canonical)
+    if spec.threads_gte is not None:
+        where.append("m.cpu_threads >= ?")
+        params.append(spec.threads_gte)
+    if spec.cores_gte is not None:
+        where.append("m.cpu_cores >= ?")
+        params.append(spec.cores_gte)
+    if spec.memory_gte is not None:
+        where.append("m.memory_total_bytes >= ?")
+        params.append(spec.memory_gte)
+    if spec.make:
+        where.append("m.make LIKE ?")
+        params.append(f"%{spec.make}%")
+    if spec.model:
+        where.append("m.model LIKE ?")
+        params.append(f"%{spec.model}%")
+    if spec.location:
+        where.append("(l.name LIKE ? OR p.rack LIKE ? OR p.datacentre LIKE ?)")
+        params.extend([f"%{spec.location}%"] * 3)
+    if spec.datacentre:
+        from rackhound.locations import descendant_ids
+
+        if connection is None:
+            raise ValueError("datacentre filtering needs a connection")
+        placeholders = ",".join("?" * len(spec.datacentre))
+        location_ids: list[int] = []
+        for name in spec.datacentre:
+            location_ids.extend(descendant_ids(connection, name))
+        clause = f"p.datacentre IN ({placeholders})"
+        params.extend(spec.datacentre)
+        if location_ids:
+            clause += " OR m.location_id IN (" + ",".join("?" * len(location_ids)) + ")"
+            params.extend(location_ids)
+        where.append(f"({clause})")
+
+    if spec.media:
+        clauses = []
+        for name in spec.media:
+            lowered = name.lower()
+            if lowered == "nvme":
+                clauses.append("coalesce(d.nvme, 0) > 0")
+            elif lowered in ("rotational", "hdd", "spinning"):
+                clauses.append("coalesce(d.rotational, 0) > 0")
+            elif lowered in ("ssd", "solid"):
+                clauses.append("coalesce(d.ssd, 0) > 0")
+            else:
+                raise ValueError(f"unknown media {name!r}")
+        where.append("(" + " OR ".join(clauses) + ")")
+    if spec.nvme_gte is not None:
+        where.append("coalesce(d.nvme, 0) >= ?")
+        params.append(spec.nvme_gte)
+    if spec.rotational_gte is not None:
+        where.append("coalesce(d.rotational, 0) >= ?")
+        params.append(spec.rotational_gte)
+    if spec.text:
+        join = " JOIN machine_fts f ON f.canonical_id = m.canonical_id "
+        where.append("machine_fts MATCH ?")
+        params.append(_fts_query(spec.text))
+    if spec.link_kind:
+        where.append(
+            "EXISTS (SELECT 1 FROM machine_link ml "
+            "WHERE ml.machine_id = m.canonical_id AND ml.kind = ?)"
+        )
+        params.append(spec.link_kind)
+
+    sql = _DEVICE_CTE + _BASE + join
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY " + _ORDERS.get(spec.order, _ORDERS["memory"])
+    sql += " LIMIT ?"
+    params.append(max(1, spec.limit))
+    return sql, params
+
+
+def run_find(connection: sqlite3.Connection, spec: FindSpec) -> list[sqlite3.Row]:
+    sql, params = build_find(spec, connection)
+    cursor = connection.execute(sql, params)
+    return cursor.fetchall()
+
+
+def catalog_age_days(connection: sqlite3.Connection) -> float | None:
+    row = connection.execute(
+        "SELECT value FROM meta WHERE key = 'build.finished_at'"
+    ).fetchone()
+    stamp = row["value"] if row else None
+    if not stamp:
+        row = connection.execute(
+            "SELECT max(last_seen_at) AS value FROM machine"
+        ).fetchone()
+        stamp = row["value"] if row else None
+    if not stamp:
+        return None
+    try:
+        moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - moment).total_seconds() / 86400
+
+
+def ensure_fresh(
+    connection: sqlite3.Connection, *, days: int, allow_stale: bool
+) -> float | None:
+    age = catalog_age_days(connection)
+    if age is not None and age > days and not allow_stale:
+        raise StaleCatalog(
+            f"catalog is {age:.1f} days old (limit {days}); "
+            "install a newer snapshot or pass --allow-stale"
+        )
+    return age
+
+
+def counts(connection: sqlite3.Connection) -> dict[str, int]:
+    result: dict[str, int] = {}
+    for table in (
+        "machine",
+        "location",
+        "placement",
+        "device_model",
+        "device_instance",
+        "memory_module",
+        "network_port",
+        "machine_link",
+        "source_record",
+        "data_issue",
+    ):
+        result[table] = int(
+            connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        )
+    return result
+
+
+def show_machine(
+    connection: sqlite3.Connection, canonical_id: str
+) -> dict[str, Any] | None:
+    machine = connection.execute(
+        "SELECT * FROM machine WHERE canonical_id = ?", (canonical_id,)
+    ).fetchone()
+    if machine is None:
+        return None
+
+    from rackhound.locations import location_path
+
+    result: dict[str, Any] = dict(machine)
+    result["location_path"] = location_path(connection, machine["location_id"])
+    result["placements"] = [
+        dict(row)
+        for row in connection.execute(
+            "SELECT * FROM placement WHERE machine_id = ? ORDER BY id",
+            (canonical_id,),
+        )
+    ]
+    result["devices"] = [
+        dict(row)
+        for row in connection.execute(
+            """
+            SELECT dm.category, dm.subsystem, dm.bus, dm.media, dm.vendor,
+                   dm.model, dm.form_factor, di.count, di.size_bytes,
+                   di.rotational, di.serial, di.firmware, di.identifier,
+                   di.subsystem_identifier, di.source
+            FROM device_instance di
+            JOIN device_model dm ON dm.id = di.device_model_id
+            WHERE di.machine_id = ?
+            ORDER BY dm.category, dm.vendor, dm.model, di.identifier
+            """,
+            (canonical_id,),
+        )
+    ]
+    result["memory_modules"] = [
+        dict(row)
+        for row in connection.execute(
+            "SELECT * FROM memory_module WHERE machine_id = ? "
+            "ORDER BY bank_locator, locator, size_bytes DESC",
+            (canonical_id,),
+        )
+    ]
+    result["ports"] = [
+        dict(row)
+        for row in connection.execute(
+            "SELECT * FROM network_port WHERE machine_id = ? ORDER BY name",
+            (canonical_id,),
+        )
+    ]
+    result["links"] = [
+        dict(row)
+        for row in connection.execute(
+            """
+            SELECT l.kind, l.related_machine_id, l.directed, l.notes, l.source,
+                   r.make AS related_make, r.model AS related_model
+            FROM machine_link l
+            LEFT JOIN machine m ON m.canonical_id = l.machine_id
+            LEFT JOIN machine r ON r.canonical_id = l.related_machine_id
+            WHERE l.machine_id = ?
+            ORDER BY l.kind, l.related_machine_id
+            """,
+            (canonical_id,),
+        )
+    ]
+    result["source_ids"] = [
+        dict(row)
+        for row in connection.execute(
+            "SELECT source, key, url FROM machine_source_id WHERE machine_id = ?",
+            (canonical_id,),
+        )
+    ]
+    return result
