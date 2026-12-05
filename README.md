@@ -158,8 +158,21 @@ Responses are cached for 24 hours under `~/.cache/rackhound/http`, so a rebuild
 does not re-fetch everything. `--cache-ttl` is in minutes, `--refresh`
 revalidates, and `--no-cache` turns the cache off.
 
-For the snap, `scripts/build_catalog.py` runs the same build and writes the
-catalog into the snap's data directory.
+### Building the snap
+
+The snap looks for a catalog at `build/catalog.sqlite` first. If it is there,
+the pack reuses it; otherwise it runs the build. That makes packaging changes
+quick to test without re-fetching the fleet each time:
+
+```console
+$ RACKHOUND_SESSION_ID="<cookie>" uv run python -m rackhound.build \
+    --out build/catalog.sqlite --max-machines 20 --reports none
+$ snapcraft pack --use-lxd
+```
+
+`build/` is gitignored, and the staged catalog is checked against the current
+schema version before it is copied into the snap. Delete the file to build a
+fresh one; pass `RACKHOUND_CATALOG=/path/to/catalog.sqlite` to use another.
 
 ## Keeping data private
 

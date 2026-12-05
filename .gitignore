@@ -25,6 +25,7 @@ dump/
 .env
 session
 sessionid
+.rackhound-session
 
 # Snap build artefacts
 *.snap

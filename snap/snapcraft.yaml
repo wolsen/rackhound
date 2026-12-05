@@ -4,6 +4,7 @@
 # The snap contains the AGPL-3.0-only MCP server as well as the GPL-3.0-only
 # CLI, so the artifact as a whole is AGPL-3.0-only (ADR-0030).
 name: rackhound
+version: "0.1.0"
 summary: Offline catalog and query tool for datacenter machines
 description: |
   Query server inventory, locations, devices and relationships from a catalog
@@ -50,13 +51,64 @@ parts:
       - mcp==2.3.0
     build-environment:
       # Provided by the build job, never stored in the snap or in git.
-      - RACKHOUND_SESSION_ID: "$RACKHOUND_SESSION_ID"
+      - RACKHOUND_SESSION_ID: "${RACKHOUND_SESSION_ID:-}"
+      # A test build can shrink the catalog without editing the profile.
+      - RACKHOUND_CATALOG_PROFILE: "${RACKHOUND_CATALOG_PROFILE:-profiles/default.toml}"
+      - RACKHOUND_CATALOG_MAX_MACHINES: "${RACKHOUND_CATALOG_MAX_MACHINES:-}"
+      - RACKHOUND_CATALOG_REPORTS: "${RACKHOUND_CATALOG_REPORTS:-}"
     override-build: |
       craftctl default
+      # A managed instance does not inherit the caller's environment, so read
+      # the cookie from a gitignored file when snapcraft did not pass one.
+      if [ -z "${RACKHOUND_SESSION_ID:-}" ]; then
+        for file in "$CRAFT_PROJECT_DIR/.rackhound-session" \
+                    "$CRAFT_PART_SRC/.rackhound-session"; do
+          if [ -f "$file" ]; then
+            RACKHOUND_SESSION_ID="$(cat "$file")"
+            export RACKHOUND_SESSION_ID
+            break
+          fi
+        done
+      fi
       # The MCP server is a second distribution built from the same tree.
       "$CRAFT_PART_INSTALL/bin/python3" -m pip install \
         --no-deps ./packaging/rackhound-mcp
       mkdir -p "$CRAFT_PART_INSTALL/share/rackhound"
-      "$CRAFT_PART_INSTALL/bin/python3" scripts/build_catalog.py \
-        --profile profiles/default.toml \
-        --out "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"
+
+      # A staged catalog short-circuits the download. Build one once into
+      # build/catalog.sqlite and every later pack reuses it, which is what
+      # makes packaging changes quick to test.
+      catalog="${RACKHOUND_CATALOG:-$CRAFT_PROJECT_DIR/build/catalog.sqlite}"
+      if [ ! -f "$catalog" ] && [ -f "$CRAFT_PART_SRC/build/catalog.sqlite" ]; then
+        catalog="$CRAFT_PART_SRC/build/catalog.sqlite"
+      fi
+      if [ -f "$catalog" ]; then
+        echo "Using staged catalog: $catalog"
+        "$CRAFT_PART_INSTALL/bin/python3" - "$catalog" <<'PY'
+      import sqlite3
+      import sys
+
+      from rackhound.db import SCHEMA_VERSION
+
+      path = sys.argv[1]
+      connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+      version = connection.execute("PRAGMA user_version").fetchone()[0]
+      if version != SCHEMA_VERSION:
+          raise SystemExit(
+              f"staged catalog schema {version} != {SCHEMA_VERSION}: "
+              f"delete {path} and rebuild it"
+          )
+      PY
+        install -m 600 "$catalog" "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"
+      else
+        set -- \
+          --profile "${RACKHOUND_CATALOG_PROFILE:-profiles/default.toml}" \
+          --out "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"
+        if [ -n "${RACKHOUND_CATALOG_MAX_MACHINES:-}" ]; then
+          set -- "$@" --max-machines "$RACKHOUND_CATALOG_MAX_MACHINES"
+        fi
+        if [ -n "${RACKHOUND_CATALOG_REPORTS:-}" ]; then
+          set -- "$@" --reports "$RACKHOUND_CATALOG_REPORTS"
+        fi
+        "$CRAFT_PART_INSTALL/bin/python3" scripts/build_catalog.py "$@"
+      fi
