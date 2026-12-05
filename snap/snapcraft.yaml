@@ -1,10 +1,14 @@
 # Packaging sketch. The catalog is built during the snap build, never at run
 # time (ADR-0019), so no credential or network access is needed after install.
+#
+# The snap contains the AGPL-3.0-only MCP server as well as the GPL-3.0-only
+# CLI, so the artifact as a whole is AGPL-3.0-only (ADR-0030).
 name: rackhound
 summary: Offline catalog and query tool for datacenter machines
 description: |
   Query server inventory, locations, devices and relationships from a catalog
-  built when the snap is built.
+  built when the snap is built, from the command line or over MCP.
+license: AGPL-3.0-only
 base: core24
 confinement: strict
 grade: devel
@@ -16,6 +20,24 @@ apps:
       RACKHOUND_DB_PATH: $SNAP/share/rackhound/catalog.sqlite
     plugs: []
 
+  # stdio only: an MCP client launches it, so it opens no socket.
+  rackhound-mcp:
+    command: bin/rackhound-mcp
+    environment:
+      RACKHOUND_DB_PATH: $SNAP/share/rackhound/catalog.sqlite
+    plugs: []
+
+  # Shared HTTP service. Opt in with `snap start rackhound.rackhound-mcp-http`
+  # after writing $SNAP_COMMON/mcp.tokens with mode 0600.
+  rackhound-mcp-http:
+    command: bin/rackhound-mcp --transport http --host 127.0.0.1 --port 8010
+    daemon: simple
+    environment:
+      RACKHOUND_DB_PATH: $SNAP/share/rackhound/catalog.sqlite
+      RACKHOUND_MCP_TOKEN_FILE: $SNAP_COMMON/mcp.tokens
+    plugs:
+      - network-bind
+
 parts:
   rackhound:
     plugin: python
@@ -25,12 +47,16 @@ parts:
       - pydantic
       - pydantic-settings
       - httpx
+      - mcp==2.3.0
     build-environment:
       # Provided by the build job, never stored in the snap or in git.
       - RACKHOUND_SESSION_ID: "$RACKHOUND_SESSION_ID"
     override-build: |
       craftctl default
+      # The MCP server is a second distribution built from the same tree.
+      "$CRAFT_PART_INSTALL/bin/python3" -m pip install \
+        --no-deps ./packaging/rackhound-mcp
       mkdir -p "$CRAFT_PART_INSTALL/share/rackhound"
-      python3 scripts/build_catalog.py \
+      "$CRAFT_PART_INSTALL/bin/python3" scripts/build_catalog.py \
         --profile profiles/default.toml \
         --out "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"

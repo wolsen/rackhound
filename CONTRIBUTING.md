@@ -69,6 +69,8 @@ src/rackhound/ingest/         CSV and JSONL ledger readers
 src/rackhound/queries.py      structured flags to SQL
 src/rackhound/schema.sql      the catalog schema
 src/rackhound/dump.py         the human-readable JSONL export
+src/rackhound/mcp/            the MCP server (AGPL, separate distribution)
+packaging/rackhound-mcp/      build metadata for that distribution
 tests/                        pytest suite, with recorded shapes
 adr/                          design decisions
 ```
@@ -76,6 +78,15 @@ adr/                          design decisions
 Read the ADR that covers the area before changing its behaviour. If a change
 contradicts an existing decision, write a new ADR rather than quietly editing
 the old one. The index is in [`adr/README.md`](adr/README.md).
+
+## Two distributions
+
+The core wheel is GPL-3.0-only and excludes `rackhound/mcp`. The MCP server is
+AGPL-3.0-only and ships as `rackhound-mcp`, built from
+`packaging/rackhound-mcp/`. Keep the version in both `pyproject.toml` files the
+same, and give every file under `src/rackhound/mcp/` an
+`SPDX-License-Identifier: AGPL-3.0-only` header. `just wheels` builds both;
+install them together to check that the namespace split works.
 
 ## Tests
 
@@ -88,7 +99,8 @@ $ uv run mypy src
 ```
 
 Tests use a small catalog built in a fixture, so they do not need a session or
-the network. If you add a query, add a test with a machine that should match
+the network. The MCP tests talk to the server over the SDK's in-memory
+transport, so they need no port either. If you add a query, add a test with a machine that should match
 and one that should not. If you change the schema, update the fixture and the
 schema version at the same time.
 
@@ -142,4 +154,5 @@ rather than opening a public issue.
 ## License
 
 By contributing, you agree that your work is licensed under the same terms as
-the project, GPL-3.0 only.
+the part you changed: GPL-3.0-only for the catalog and CLI, AGPL-3.0-only for
+`src/rackhound/mcp/`.

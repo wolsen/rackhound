@@ -26,6 +26,7 @@ is read-only and makes no network requests.
 - [What the catalog knows](#what-the-catalog-knows)
 - [Building the catalog](#building-the-catalog)
 - [Keeping data private](#keeping-data-private)
+- [Giving an agent access](#giving-an-agent-access)
 - [Commands](#commands)
 - [Development](#development)
 - [Contributing](#contributing)
@@ -167,6 +168,46 @@ is inside each box. It is created `0600` and should stay that way.
 - Do not commit catalogs, dumps or caches. They are in `.gitignore`, but the
   rule matters more than the file.
 
+## Giving an agent access
+
+`rackhound-mcp` is a small MCP server that exposes the catalog as read-only
+tools, so an assistant can answer "find me a server with two ConnectX-7 cards"
+without writing SQL. It is a separate package with its own licence; install it
+alongside the CLI:
+
+```console
+$ uv tool install rackhound-mcp
+```
+
+Most clients launch a local server over stdio. Point yours at `rackhound-mcp`,
+or run `rackhound mcp serve`:
+
+```console
+$ rackhound-mcp
+```
+
+For a shared endpoint, run it over HTTP. That form requires a token file,
+written `0600`:
+
+```toml
+# ~/.config/rackhound/mcp.tokens
+[tokens.laptop]
+token = "a long random string"
+sql = false
+```
+
+```console
+$ rackhound-mcp --transport http --host 127.0.0.1 --port 8010
+```
+
+Every request needs `Authorization: Bearer <token>`. The server refuses to
+bind without a token file, loopback or not. `run_sql` exists only when `--sql`
+is set, and only for tokens with `sql = true`; everything else is the same set
+of read-only queries. Serial numbers are stripped from every response.
+
+If you serve a modified build to other people, the AGPL asks you to offer them
+the source.
+
 ## Commands
 
 | Command | What it does |
@@ -177,6 +218,7 @@ is inside each box. It is created `0600` and should stay that way.
 | `dump` | Write a stably ordered JSONL tree for text tools |
 | `sql` | Run one read-only SQL query |
 | `browse` | Serve the catalog with Datasette, if installed |
+| `mcp serve` | Serve the catalog over MCP (`rackhound-mcp` does the same) |
 
 The catalog ships inside the snap, so its age is the age of the installed
 revision. `status` and every machine result report the build time, and
@@ -200,7 +242,12 @@ build.py         build-time catalog generation
 ingest/          CSV and JSONL ledgers
 queries.py       flags to SQL
 schema.sql       the catalog schema
+mcp/             the MCP server (AGPL; ships as rackhound-mcp)
+provenance.py    build time and age, shared by every surface
+export.py        the redaction allow-list
 ```
+
+`just wheels` builds both distributions.
 
 Design decisions live in [`adr/`](adr/README.md). Read the relevant one before
 changing how the schema or a filter behaves.
@@ -212,4 +259,8 @@ Bug reports, data-shape reports and pull requests are welcome. Start with
 
 ## License
 
-GPL-3.0. The full text is in [LICENSE](LICENSE).
+The catalog and the `rackhound` CLI are GPL-3.0-only (ADR-0016). The MCP server
+is AGPL-3.0-only (ADR-0030), because it can accept network connections. The
+snap ships both, so the snap is AGPL-3.0-only. The full texts are in
+[LICENSE](LICENSE) and
+[packaging/rackhound-mcp/LICENSE](packaging/rackhound-mcp/LICENSE).
