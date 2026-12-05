@@ -3,7 +3,7 @@
 -- Written once by `python -m rackhound.build` (see ADR-0019) and opened
 -- read-only at run time. Secrets are never stored here (ADR-0015).
 
-PRAGMA user_version = 6;
+PRAGMA user_version = 7;
 
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
@@ -37,13 +37,13 @@ CREATE TABLE source_bundle (
     superseded_by      INTEGER REFERENCES source_bundle(id)
 );
 
--- Location tree. Names repeat across datacentres, so identity is the path
+-- Location tree. Names repeat across datacenters, so identity is the path
 -- (kind, name, parent) rather than the name alone (ADR-0010).
 CREATE TABLE location (
     id        INTEGER PRIMARY KEY,
     name      TEXT NOT NULL,
     kind      TEXT NOT NULL DEFAULT 'unknown'
-              CHECK (kind IN ('site','datacentre','room','rack','frame','shelf','unit','unknown')),
+              CHECK (kind IN ('site','datacenter','room','rack','frame','shelf','unit','unknown')),
     parent_id INTEGER REFERENCES location(id) ON DELETE CASCADE,
     UNIQUE (kind, name, parent_id)
 );
@@ -95,7 +95,7 @@ CREATE TABLE placement (
     id           INTEGER PRIMARY KEY,
     machine_id   TEXT NOT NULL REFERENCES machine(canonical_id) ON DELETE CASCADE,
     location_id  INTEGER REFERENCES location(id),
-    datacentre   TEXT,
+    datacenter   TEXT,
     rack         TEXT,
     frame        TEXT,
     shelf        TEXT,

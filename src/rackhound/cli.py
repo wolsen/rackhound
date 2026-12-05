@@ -30,7 +30,7 @@ from rackhound.units import SizeError, format_bytes, parse_bytes
 
 app = typer.Typer(
     add_completion=False,
-    help="Offline catalog of datacentre machines.",
+    help="Offline catalog of datacenter machines.",
     no_args_is_help=True,
 )
 
@@ -210,7 +210,7 @@ def find(
     ),
     make: str | None = typer.Option(None, "--make"),
     model: str | None = typer.Option(None, "--model"),
-    datacentre: list[str] = typer.Option([], "--datacentre", "--dc"),
+    datacenter: list[str] = typer.Option([], "--datacenter", "--dc"),
     rack: str | None = typer.Option(
         None, "--rack", help="rack name (from placement data); substring match"
     ),
@@ -284,7 +284,7 @@ def find(
             memory_gte=memory_bytes,
             make=make,
             model=model,
-            datacentre=tuple(datacentre),
+            datacenter=tuple(datacenter),
             rack=rack,
             location=location,
             media=tuple(media),

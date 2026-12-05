@@ -625,10 +625,10 @@ def _placement_from_labresource(
 ) -> None:
     if lab is None:
         return
-    datacentre = name_of(lab.datacentre)
+    datacenter = name_of(lab.datacenter)
     dc_id = (
-        ensure_location(connection, datacentre, kind="datacentre")
-        if datacentre
+        ensure_location(connection, datacenter, kind="datacenter")
+        if datacenter
         else None
     )
 
@@ -647,7 +647,7 @@ def _placement_from_labresource(
     connection.execute(
         """
         INSERT INTO placement
-            (machine_id, location_id, datacentre, rack, frame, shelf, slot,
+            (machine_id, location_id, datacenter, rack, frame, shelf, slot,
              pdu_make, pdu_ip, outlet, switch_make, switch_ip, switch_port,
              source, bundle_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'c3', ?)
@@ -655,7 +655,7 @@ def _placement_from_labresource(
         (
             machine_id,
             location_id,
-            datacentre,
+            datacenter,
             name_of(location_unit.get("rack")),
             name_of(location_unit.get("frame")),
             name_of(location_unit.get("shelf")),

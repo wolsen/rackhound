@@ -109,7 +109,7 @@ def test_jsonl_link_and_placement(connection, tmp_path: Path):
         {
             "record": "placement",
             "canonical_id": "C1",
-            "datacentre": "TOR3",
+            "datacenter": "TOR3",
             "rack": "R12",
             "slot": "U12",
         },

@@ -4,7 +4,7 @@
 
 ## Context
 
-The catalog is a model of a datacentre: which servers exist, where they are,
+The catalog is a model of a datacenter: which servers exist, where they are,
 what is inside them, and their serial numbers. Losing it leaks a map.
 
 The source makes this worse in two ways that were verified rather than assumed:

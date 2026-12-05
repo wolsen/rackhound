@@ -2,7 +2,7 @@
 
 Find the machine you need without clicking through an inventory site.
 
-rackhound keeps a local copy of a datacentre's hardware inventory in a SQLite
+rackhound keeps a local copy of a datacenter's hardware inventory in a SQLite
 file. You can ask it questions offline, as often as you like, and get an answer
 in milliseconds.
 
@@ -63,7 +63,7 @@ Filters are minimums, and you can combine as many as you need.
 
 ```console
 $ rackhound find --category server --arch amd64 --cpu 32 --memory 64
-$ rackhound find --datacentre TEL-L10 --rack R12
+$ rackhound find --datacenter TEL-L10 --rack R12
 $ rackhound find --text "PowerEdge R760"
 ```
 
@@ -114,7 +114,7 @@ Some honest limits:
 - **No link state or egress.** A NIC record tells you the card exists and how
   many ports it has. It does not say whether a cable is plugged in, what speed
   it negotiated, or whether the machine can reach anything.
-- **Rack is usually missing.** C3 exposes a datacentre and a frame/shelf/
+- **Rack is usually missing.** C3 exposes a datacenter and a frame/shelf/
   partition triple. Racks and unit positions come from your placement ledger;
   until then, `--rack` has nothing to match.
 - **Hostnames are unreliable.** `device_id` is Testflinger's identifier,
@@ -155,7 +155,7 @@ catalog into the snap's data directory.
 
 ## Keeping data private
 
-The catalog is a map of a datacentre: machine serials, rack positions, and what
+The catalog is a map of a datacenter: machine serials, rack positions, and what
 is inside each box. It is created `0600` and should stay that way.
 
 - No machine secrets are stored. In particular, `secure_id` is never written to
@@ -210,4 +210,4 @@ Bug reports, data-shape reports and pull requests are welcome. Start with
 
 ## License
 
-GPL-3.0-or-later. See <https://www.gnu.org/licenses/gpl-3.0.html>.
+GPL-3.0. The full text is in [LICENSE](LICENSE).

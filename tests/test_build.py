@@ -60,6 +60,7 @@ LAB_ROWS = [
     {
         "canonical_id": "202410-35902",
         "role": "DUT",
+        # The API spells this key with a British "re"; the catalog does not.
         "datacentre": "TOR3",
         "locations": {"frame": "F03", "shelf": "S07", "partition": "U12"},
         "outlets": {"pdu_make": "APC", "pdu_ip": "10.0.0.9", "outlet": "14"},
@@ -251,7 +252,7 @@ def test_build_stores_placement_and_ports(built: Path):
     connection = db.connect_catalog(built)
     try:
         placement = connection.execute("SELECT * FROM placement").fetchone()
-        assert placement["datacentre"] == "TOR3"
+        assert placement["datacenter"] == "TOR3"
         assert placement["rack"] is None
         assert placement["outlet"] == "14"
         ports = connection.execute(

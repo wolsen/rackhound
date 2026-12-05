@@ -22,7 +22,7 @@ def populate(connection: sqlite3.Connection) -> None:
     db.set_meta(connection, "build.profile", "test")
 
     connection.execute(
-        "INSERT INTO location (id, name, kind) VALUES (1, 'TOR3', 'datacentre')"
+        "INSERT INTO location (id, name, kind) VALUES (1, 'TOR3', 'datacenter')"
     )
     connection.execute(
         "INSERT INTO location (id, name, kind, parent_id) VALUES (2, 'R12', 'rack', 1)"
@@ -131,7 +131,7 @@ def populate(connection: sqlite3.Connection) -> None:
     connection.execute(
         """
         INSERT INTO placement
-            (machine_id, location_id, datacentre, rack, frame, shelf, slot,
+            (machine_id, location_id, datacenter, rack, frame, shelf, slot,
              pdu_make, pdu_ip, outlet, switch_make, switch_ip, switch_port,
              source)
         VALUES ('202410-35902', 2, 'TOR3', 'R12', 'F03', 'S07', 'U12',

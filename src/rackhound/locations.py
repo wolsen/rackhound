@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-KINDS = ("site", "datacentre", "room", "rack", "frame", "shelf", "unit", "unknown")
+KINDS = ("site", "datacenter", "room", "rack", "frame", "shelf", "unit", "unknown")
 
 
 def ensure_location(
@@ -40,7 +40,7 @@ def ensure_location(
 def location_path(
     connection: sqlite3.Connection, location_id: int | None
 ) -> str | None:
-    """Render a location as ``datacentre / rack / frame``."""
+    """Render a location as ``datacenter / rack / frame``."""
 
     if location_id is None:
         return None

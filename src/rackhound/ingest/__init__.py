@@ -374,9 +374,9 @@ def _placement_from_mapping(
     _apply_machine_name(connection, canonical_id, mapping)
 
     location_id = None
-    datacentre = _text(mapping.get("datacentre"))
-    if datacentre:
-        dc_id = ensure_location(connection, datacentre, kind="datacentre")
+    datacenter = _text(mapping.get("datacenter"))
+    if datacenter:
+        dc_id = ensure_location(connection, datacenter, kind="datacenter")
         rack = _text(mapping.get("rack"))
         location_id = (
             ensure_location(connection, rack, kind="rack", parent_id=dc_id)
@@ -387,7 +387,7 @@ def _placement_from_mapping(
     connection.execute(
         """
         INSERT INTO placement
-            (machine_id, location_id, datacentre, rack, frame, shelf, slot,
+            (machine_id, location_id, datacenter, rack, frame, shelf, slot,
              pdu_make, pdu_ip, outlet, switch_make, switch_ip, switch_port,
              as_of, source, bundle_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -395,7 +395,7 @@ def _placement_from_mapping(
         (
             canonical_id,
             location_id,
-            datacentre,
+            datacenter,
             _text(mapping.get("rack")),
             _text(mapping.get("frame")),
             _text(mapping.get("shelf")),

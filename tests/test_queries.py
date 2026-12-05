@@ -103,8 +103,8 @@ def test_gpu_and_storage_model_patterns(catalog: sqlite3.Connection):
     assert run_find(catalog, FindSpec(device_models=("astra",))) == []
 
 
-def test_datacentre(catalog: sqlite3.Connection):
-    assert ids(run_find(catalog, FindSpec(datacentre=("TOR3",)))) == {"202410-35902"}
+def test_datacenter(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(datacenter=("TOR3",)))) == {"202410-35902"}
 
 
 def test_rack_and_location_filters(catalog: sqlite3.Connection):

@@ -1,7 +1,7 @@
 # Packaging sketch. The catalog is built during the snap build, never at run
 # time (ADR-0019), so no credential or network access is needed after install.
 name: rackhound
-summary: Offline catalog and query tool for datacentre machines
+summary: Offline catalog and query tool for datacenter machines
 description: |
   Query server inventory, locations, devices and relationships from a catalog
   built when the snap is built.

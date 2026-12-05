@@ -142,4 +142,4 @@ rather than opening a public issue.
 ## License
 
 By contributing, you agree that your work is licensed under the same terms as
-the project, GPL-3.0-or-later.
+the project, GPL-3.0 only.

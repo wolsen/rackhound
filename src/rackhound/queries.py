@@ -29,7 +29,7 @@ class FindSpec:
     memory_gte: int | None = None
     make: str | None = None
     model: str | None = None
-    datacentre: tuple[str, ...] = ()
+    datacenter: tuple[str, ...] = ()
     rack: str | None = None
     location: str | None = None
     media: tuple[str, ...] = ()
@@ -106,7 +106,7 @@ SELECT
     m.cpu_threads,
     m.memory_total_bytes AS memory,
     m.cpu_model,
-    coalesce(p.datacentre, l.name) AS location,
+    coalesce(p.datacenter, l.name) AS location,
     p.rack,
     coalesce(d.nvme, 0) AS nvme,
     coalesce(d.rotational, 0) AS rotational,
@@ -118,7 +118,7 @@ LEFT JOIN dev d ON d.machine_id = m.canonical_id
 LEFT JOIN nic_cards nc ON nc.machine_id = m.canonical_id
 LEFT JOIN location l ON l.id = m.location_id
 LEFT JOIN (
-    SELECT machine_id, max(datacentre) AS datacentre, max(rack) AS rack,
+    SELECT machine_id, max(datacenter) AS datacenter, max(rack) AS rack,
            max(frame) AS frame, max(shelf) AS shelf, max(slot) AS slot
     FROM placement GROUP BY machine_id
 ) p ON p.machine_id = m.canonical_id
@@ -221,21 +221,21 @@ def build_find(
         where.append(f"({clause})")
     if spec.location:
         where.append(
-            "(l.name LIKE ? OR p.rack LIKE ? OR p.datacentre LIKE ? "
+            "(l.name LIKE ? OR p.rack LIKE ? OR p.datacenter LIKE ? "
             "OR p.frame LIKE ? OR p.shelf LIKE ? OR p.slot LIKE ?)"
         )
         params.extend([f"%{spec.location}%"] * 6)
-    if spec.datacentre:
+    if spec.datacenter:
         from rackhound.locations import descendant_ids
 
         if connection is None:
-            raise ValueError("datacentre filtering needs a connection")
-        placeholders = ",".join("?" * len(spec.datacentre))
+            raise ValueError("datacenter filtering needs a connection")
+        placeholders = ",".join("?" * len(spec.datacenter))
         location_ids: list[int] = []
-        for name in spec.datacentre:
+        for name in spec.datacenter:
             location_ids.extend(descendant_ids(connection, name))
-        clause = f"p.datacentre IN ({placeholders})"
-        params.extend(spec.datacentre)
+        clause = f"p.datacenter IN ({placeholders})"
+        params.extend(spec.datacenter)
         if location_ids:
             clause += " OR m.location_id IN (" + ",".join("?" * len(location_ids)) + ")"
             params.extend(location_ids)

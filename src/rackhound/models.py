@@ -59,7 +59,7 @@ class LabResourceRow(ApiModel):
 
     canonical_id: str
     role: str | None = None
-    datacentre: Any = None
+    datacenter: Any = Field(default=None, alias="datacentre")
     locations: Any = None
     outlets: Any = None
     ports: Any = None

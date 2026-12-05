@@ -17,6 +17,9 @@ LABRESOURCES = "linked-labresources"
 RELATIONS = "relations"
 PORTS = "ports"
 
+# C3 spells these parameters with a British "re". They are the server's
+# names, not ours, so they stay exactly as the API expects.
+
 # Parameters the client itself adds to every list request.
 PAGINATION = frozenset({"pagination", "limit", "offset", "page", "ordering"})
 

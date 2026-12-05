@@ -10,7 +10,7 @@ cpu_thread_count_gte = "16"
 memory_gte = "32GiB"
 
 [selection]
-# Optional ceiling, so a mistaken filter cannot pull an entire datacentre.
+# Optional ceiling, so a mistaken filter cannot pull an entire datacenter.
 # max_machines = 20000
 
 [reports]

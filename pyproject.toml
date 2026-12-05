@@ -4,10 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rackhound"
-description = "Offline catalog and query tool for datacentre machines"
+description = "Offline catalog and query tool for datacenter machines"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "GPL-3.0-or-later"
+license = "GPL-3.0-only"
 authors = [
     { name = "Billy Olsen", email = "billy.olsen@canonical.com" },
 ]

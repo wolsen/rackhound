@@ -103,13 +103,13 @@ ENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "placements.jsonl",
         """
-        SELECT machine_id, datacentre, rack, frame, shelf, slot, pdu_make,
+        SELECT machine_id, datacenter, rack, frame, shelf, slot, pdu_make,
                pdu_ip, outlet, switch_make, switch_ip, switch_port, source
         FROM placement ORDER BY machine_id, id
         """,
         (
             "machine_id",
-            "datacentre",
+            "datacenter",
             "rack",
             "frame",
             "shelf",
