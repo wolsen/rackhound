@@ -83,6 +83,7 @@ class IngestResult:
     rows: int = 0
     devices: int = 0
     links: int = 0
+    connectivity: int = 0
     placements: int = 0
     machines_created: int = 0
     possible_duplicates: list[str] = field(default_factory=list)
@@ -352,6 +353,53 @@ def _link_from_mapping(
     result.links += 1
 
 
+def _ok(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = (_text(value) or "").lower()
+    if text in {"1", "true", "yes", "pass", "ok", "reachable"}:
+        return True
+    if text in {"0", "false", "no", "fail", "unreachable"}:
+        return False
+    raise ValueError(f"ok must be true or false, got {value!r}")
+
+
+def _connectivity_from_mapping(
+    connection: Any,
+    mapping: dict[str, Any],
+    *,
+    bundle_id: int,
+    source: str,
+    result: IngestResult,
+) -> None:
+    canonical_id = _text(mapping.get("canonical_id"))
+    target = _text(mapping.get("target"))
+    if not canonical_id or not target:
+        raise ValueError("connectivity needs canonical_id and target")
+    ensure_machine(connection, canonical_id, source, result)
+    _apply_machine_name(connection, canonical_id, mapping)
+    connection.execute(
+        """
+        INSERT INTO connectivity_check
+            (machine_id, target, ok, method, latency_ms, detail, as_of,
+             source, bundle_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            canonical_id,
+            target,
+            1 if _ok(mapping.get("ok")) else 0,
+            _text(mapping.get("method")),
+            mapping.get("latency_ms"),
+            _text(mapping.get("detail")),
+            _text(mapping.get("as_of")),
+            source,
+            bundle_id,
+        ),
+    )
+    result.connectivity += 1
+
+
 def _placement_from_mapping(
     connection: Any,
     mapping: dict[str, Any],
@@ -501,6 +549,14 @@ def ingest_jsonl(
                         source=source,
                         result=result,
                     )
+                elif kind == "connectivity":
+                    _connectivity_from_mapping(
+                        connection,
+                        record,
+                        bundle_id=bundle_id,
+                        source=source,
+                        result=result,
+                    )
                 elif kind == "machine":
                     canonical_id = _text(record.get("canonical_id"))
                     if not canonical_id:
@@ -553,6 +609,7 @@ def ingest_ledgers(
         total.devices += part.devices
         total.links += part.links
         total.placements += part.placements
+        total.connectivity += part.connectivity
         total.machines_created += part.machines_created
     return total
 

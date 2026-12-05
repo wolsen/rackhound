@@ -119,16 +119,31 @@ $ rackhound find --device bluefield2
 A bare `--memory` number means GiB. `--cpu` is an alias for `--threads`.
 
 Counts are PCI network **functions**, not physical cards: a four-port card is
-four devices. `--attached` selects machines with a recorded switch port (the
-lab provisioning uplink):
+four devices.
+
+`--provisioning-port` selects machines with a recorded switch port. That means
+the machine can be provisioned, *not* that it can reach the internet or a peer:
 
 ```console
-$ rackhound find --nic 2 --attached
+$ rackhound find --nic 2 --provisioning-port
 ```
 
-The submitted report has no per-NIC link state or speed. Nominal capability is
-in the model string (`ConnectX-6`, `25/10GE`); measured link speed requires a
-local scan.
+Reachability is only reported when a local scan proves it, as a connectivity
+check with a target name:
+
+```json
+{"record":"connectivity","canonical_id":"202612-39833","target":"internet",
+ "ok":true,"method":"curl","latency_ms":12.5,"as_of":"2026-12-04"}
+```
+
+```console
+$ rackhound find --reaches internet --reaches gpu-fabric
+```
+
+Repeated targets are ANDed. On a C3-only catalog `--reaches` returns nothing:
+the report has no network state, and a switch port is not evidence of egress.
+The report also has no per-NIC link state or speed; nominal capability is in the
+model string (`ConnectX-6`, `25/10GE`).
 
 ## Locations
 

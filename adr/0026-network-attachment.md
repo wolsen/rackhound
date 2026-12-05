@@ -1,48 +1,60 @@
-# 0026 - Network attachment and bandwidth are not in the report
+# 0026 - Provisioning attachment is not network connectivity
 
 - Status: Accepted
 
 ## Context
 
-A count of network devices answers "how many PCI network functions are
-present", which is not the same as "how many network cards are cabled to a
-fabric". Someone selecting a machine for a two-NIC test needs the difference.
+A switch port on a lab resource means a machine can be provisioned. It does not
+mean the machine can reach the internet, a peer node, or a GPU fabric. The first
+version of this filter was called `--attached`, which implied the latter and
+was wrong.
 
-What the sources actually contain, checked against real reports:
+What the sources contain, checked against real data:
 
-- A submitted report's `NETWORK` device records carry vendor, product, PCI
-  vendor/device IDs, bus and driver. In the samples inspected, `interface` was
-  `UNKNOWN`, and there was no MAC, link speed, carrier state or switch
-  reference.
-- Multi-port cards appear once per port. A four-port Broadcom BCM5719 is four
-  `NETWORK` records with the same product ID, so a device count can exceed the
-  number of physical cards.
-- `/api/v2/machines/{canonical_id}/ports/` exists and has speed and use fields,
-  but returned zero rows for every machine sampled.
-- The lab resource has exactly one `ports` entry per machine
-  (`switch_make`, `switch_ip`, `port`): the provisioning uplink, not a per-NIC
-  map. When absent, the machine has no recorded fabric attachment at all.
+- The report's `NETWORK` devices carry vendor, product, PCI IDs, bus and driver.
+  The sampled records had `interface: UNKNOWN` and no MAC, speed or carrier
+  state. `system_information` is a manifest of feature flags.
+- `/api/v2/machines/{canonical_id}/ports/` has `speed` and `use` fields but
+  returned zero rows for every machine sampled.
+- `/environment/` and `/testflinger-config/` returned `null` for the sampled
+  machine.
+- The lab resource has exactly one `ports` entry: `switch_make`, `switch_ip`,
+  `port`. That is the provisioning uplink.
+
+Nothing in C3 reports data-plane reachability.
 
 ## Decision
 
-Report what is known and refuse to imply the rest.
+Separate "can be provisioned" from "can reach something", and only answer the
+second from evidence.
 
-- `--attached` selects machines with a recorded switch port (the lab resource's
-  fabric attachment). It says the machine is connected, not which card is.
-- Device filters count PCI network functions. Documentation says so, because a
-  two-card, four-port machine legitimately reports four.
-- Bandwidth is not stored as a measured value. The model string carries the
-  nominal capability (`ConnectX-6`, `25/10GE`) and is searchable as text, but
-  the catalog does not turn a product name into a speed number.
-- Per-NIC link state and speed are a local-scan fact. When the ledger gains
-  those columns, they belong on `device_instance`, not on the model.
+- The lab-resource filter is `--provisioning-port`. It selects machines with a
+  recorded switch port and claims nothing more.
+- `--reaches TARGET` selects machines with a **passing connectivity check** for
+  that target. Checks come from a local scan and are ingested from JSONL:
+
+  ```json
+  {"record": "connectivity", "canonical_id": "202612-39833",
+   "target": "internet", "ok": true, "method": "curl",
+   "latency_ms": 12.5, "as_of": "2026-12-04"}
+  ```
+
+- A check has a target name (site-defined: `internet`, `cluster-peers`,
+  `gpu-fabric`), a boolean result, an optional method and latency, and a date.
+  Failed checks are stored too, so "known not to reach" is distinguishable from
+  "unknown".
+- Repeated `--reaches` targets are ANDed: every target must have a passing
+  check.
+- Bandwidth is still not derived from a model name, and `--provisioning-port`
+  is the only attachment claim the catalog makes.
 
 ## Consequences
 
-- `--nic 2 --attached` means "two or more network functions, and a recorded
-  fabric port". It cannot promise both functions are cabled, and the query
-  output does not pretend otherwise.
-- A machine with no lab resource fails `--attached` even if its NICs are
-  physically connected, which is the safe direction for a false negative.
-- Selecting on real link speed requires scanning the machine (ethtool or
-  equivalent) and feeding the ledger; the report cannot supply it.
+- On a C3-only catalog, `--reaches` returns nothing: there is no evidence, and
+  the query says so rather than guessing from a switch port.
+- A machine with a switch port and a failing internet check is visibly a
+  provisionable machine that cannot reach the internet.
+- Reachability is point-in-time. Every check carries `as_of`, so a stale result
+  is identifiable rather than silently believed.
+- Per-NIC link state remains out of scope until a scan records it; the honest
+  answer today is "unknown".

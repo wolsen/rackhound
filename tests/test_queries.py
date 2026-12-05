@@ -104,8 +104,16 @@ def test_datacentre(catalog: sqlite3.Connection):
     assert ids(run_find(catalog, FindSpec(datacentre=("TOR3",)))) == {"202410-35902"}
 
 
-def test_attached_filter(catalog: sqlite3.Connection):
-    assert ids(run_find(catalog, FindSpec(attached=True))) == {"202410-35902"}
+def test_provisioning_port_filter(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(provisioning=True))) == {"202410-35902"}
+
+
+def test_reachability_is_a_scan_fact(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(reaches=("internet",)))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(reaches=("internet", "cluster-peers")))) == {
+        "202410-35902"
+    }
+    assert run_find(catalog, FindSpec(reaches=("internet", "gpu-fabric"))) == []
 
 
 def test_rack_and_location_filters(catalog: sqlite3.Connection):

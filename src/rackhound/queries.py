@@ -42,7 +42,8 @@ class FindSpec:
     gpu_models: tuple[str | tuple[str, int], ...] = ()
     nic_models: tuple[str | tuple[str, int], ...] = ()
     device_models: tuple[str | tuple[str, int], ...] = ()
-    attached: bool = False
+    provisioning: bool = False
+    reaches: tuple[str, ...] = ()
     text: str | None = None
     host: str | None = None
     link_kind: str | None = None
@@ -220,13 +221,20 @@ def build_find(
             params.extend(location_ids)
         where.append(f"({clause})")
 
-    if spec.attached:
+    if spec.provisioning:
         where.append(
             "EXISTS (SELECT 1 FROM placement pl "
             "WHERE pl.machine_id = m.canonical_id "
             "AND (pl.switch_make IS NOT NULL OR pl.switch_ip IS NOT NULL "
             "OR pl.switch_port IS NOT NULL))"
         )
+    for target in spec.reaches:
+        where.append(
+            "EXISTS (SELECT 1 FROM connectivity_check cc "
+            "WHERE cc.machine_id = m.canonical_id AND cc.ok = 1 "
+            "AND lower(cc.target) LIKE ?)"
+        )
+        params.append(f"%{target.lower()}%")
     if spec.media:
         clauses = []
         for name in spec.media:
@@ -422,6 +430,15 @@ def show_machine(
             WHERE l.machine_id = ?
             ORDER BY l.kind, l.related_machine_id
             """,
+            (canonical_id,),
+        )
+    ]
+    result["connectivity"] = [
+        dict(row)
+        for row in connection.execute(
+            "SELECT target, ok, method, latency_ms, detail, as_of, source "
+            "FROM connectivity_check WHERE machine_id = ? "
+            "ORDER BY target, as_of",
             (canonical_id,),
         )
     ]

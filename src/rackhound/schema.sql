@@ -3,7 +3,7 @@
 -- Written once by `python -m rackhound.build` (see ADR-0019) and opened
 -- read-only at run time. Secrets are never stored here (ADR-0015).
 
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
@@ -221,6 +221,22 @@ CREATE TABLE source_record (
     ingested_at TEXT NOT NULL
 );
 CREATE INDEX source_record_key_idx ON source_record(entity, key);
+
+-- Reachability facts from a local scan, never inferred from a switch port.
+CREATE TABLE connectivity_check (
+    id          INTEGER PRIMARY KEY,
+    machine_id  TEXT NOT NULL REFERENCES machine(canonical_id) ON DELETE CASCADE,
+    target      TEXT NOT NULL,
+    ok          INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    method      TEXT,
+    latency_ms  REAL,
+    detail      TEXT,
+    as_of       TEXT,
+    source      TEXT NOT NULL,
+    bundle_id   INTEGER REFERENCES source_bundle(id)
+);
+CREATE INDEX connectivity_machine_idx ON connectivity_check(machine_id);
+CREATE INDEX connectivity_target_idx ON connectivity_check(target, ok);
 
 -- Data-quality findings surfaced by `rackhound status`.
 CREATE TABLE data_issue (
