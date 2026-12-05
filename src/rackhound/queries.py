@@ -36,11 +36,11 @@ class FindSpec:
     rotational_gte: int | None = None
     gpu: int | None = None
     nic: int | None = None
-    nvme_models: tuple[str, ...] = ()
-    rotational_models: tuple[str, ...] = ()
-    gpu_models: tuple[str, ...] = ()
-    nic_models: tuple[str, ...] = ()
-    device_models: tuple[str, ...] = ()
+    nvme_models: tuple[str | tuple[str, int], ...] = ()
+    rotational_models: tuple[str | tuple[str, int], ...] = ()
+    gpu_models: tuple[str | tuple[str, int], ...] = ()
+    nic_models: tuple[str | tuple[str, int], ...] = ()
+    device_models: tuple[str | tuple[str, int], ...] = ()
     text: str | None = None
     host: str | None = None
     link_kind: str | None = None
@@ -121,21 +121,31 @@ EXISTS (
     WHERE di_m.machine_id = m.canonical_id
       AND dm_m.search_key LIKE ?
       {extra}
+    GROUP BY di_m.machine_id
+    HAVING SUM(di_m.count) >= ?
 )
 """
 
 
 def _device_patterns(
-    where: list[str], params: list[Any], patterns: tuple[str, ...], extra: str
+    where: list[str], params: list[Any], patterns: tuple[Any, ...], extra: str
 ) -> None:
-    """Require one matching device per pattern; repeated patterns are ANDed."""
+    """Require a minimum number of matching devices per pattern.
 
-    for pattern in patterns:
+    A bare string means at least one; ``(pattern, minimum)`` sets the floor.
+    Repeated patterns are ANDed.
+    """
+
+    for entry in patterns:
+        if isinstance(entry, str):
+            pattern, minimum = entry, 1
+        else:
+            pattern, minimum = entry
         needle = normalise_pattern(pattern)
         if not needle:
             continue
         where.append(_DEVICE_MATCH.format(extra=extra))
-        params.append(f"%{needle}%")
+        params.extend([f"%{needle}%", max(1, int(minimum))])
 
 
 def build_find(

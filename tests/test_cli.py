@@ -93,6 +93,29 @@ def test_hardware_type_query(catalog_path):
     assert [record["canonical_id"] for record in records] == ["202410-35902"]
 
 
+def test_compound_hardware_query(catalog_path):
+    result = invoke(
+        "find",
+        "--db",
+        str(catalog_path),
+        "--nic",
+        "4",
+        "--nic",
+        "connectx6=2",
+        "--format",
+        "json",
+    )
+    assert result.exit_code == 0, result.output
+    assert [row["canonical_id"] for row in json.loads(result.output)] == [
+        "202410-35902"
+    ]
+
+
+def test_invalid_model_minimum_is_a_usage_error(catalog_path):
+    result = invoke("find", "--db", str(catalog_path), "--nic", "connectx6=lots")
+    assert result.exit_code != 0
+
+
 def test_bare_memory_number_means_gib(catalog_path):
     result = invoke(
         "find", "--db", str(catalog_path), "--memory", "64", "--format", "json"

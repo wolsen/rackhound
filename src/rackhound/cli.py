@@ -63,19 +63,33 @@ def _memory_bytes(value: str | None) -> int | None:
     return parse_bytes(f"{text}GiB" if text.isdigit() else text)
 
 
-def _count_and_patterns(values: list[str]) -> tuple[int | None, tuple[str, ...]]:
-    """A numeric argument is a count floor; anything else is a model pattern."""
+def _count_and_patterns(
+    values: list[str],
+) -> tuple[int | None, tuple[tuple[str, int], ...]]:
+    """A numeric argument is a class count; ``model=N`` adds a per-model floor.
+
+    Bare text requires at least one match. Repeated arguments are ANDed, so
+    ``--nic 4 --nic connectx6=2`` means four wired NICs, two of them ConnectX-6.
+    """
 
     count: int | None = None
-    patterns: list[str] = []
+    patterns: list[tuple[str, int]] = []
     for value in values:
         text = value.strip()
         if not text:
             continue
         if text.isdigit():
             count = max(count or 0, int(text))
+            continue
+        name, separator, number = text.rpartition("=")
+        if separator:
+            if not name.strip() or not number.isdigit() or int(number) < 1:
+                raise typer.BadParameter(
+                    f"{value!r}: use MODEL=MIN, for example connectx6=2"
+                )
+            patterns.append((name.strip(), int(number)))
         else:
-            patterns.append(text)
+            patterns.append((text, 1))
     return count, tuple(patterns)
 
 

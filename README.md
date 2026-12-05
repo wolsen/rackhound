@@ -105,12 +105,13 @@ your local device ledger.
 
 ## Querying
 
-Device flags take a count or a model pattern. Numbers are minimums; text is a
-case- and punctuation-insensitive match on vendor and model. Repeated patterns
-are ANDed, so each must be present:
+Device flags take a class count, a model pattern, or a pattern with a floor
+(`model=N`). Numbers are minimums; text is a case- and punctuation-insensitive
+match on vendor and model. Repeated patterns are ANDed, so each must be present:
 
 ```console
 $ rackhound find --cpu 32 --memory 64 --nic connectx7 --nic bluefield2
+$ rackhound find --nic 4 --nic connectx6=2     # 4 NICs, 2 of them ConnectX-6
 $ rackhound find --gpu a100 --nvme pm9a3
 $ rackhound find --device bluefield2
 ```

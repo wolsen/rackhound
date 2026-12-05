@@ -16,12 +16,18 @@ One flag per device class, accepting either a count floor or a model pattern.
 
 ```console
 $ rackhound find --cpu 32 --memory 64 --nic connectx7 --nic bluefield2
+$ rackhound find --nic 4 --nic connectx6=2
 ```
 
-- A **numeric** value is a minimum count, as before: `--nic 2`, `--gpu 1`.
+- A **numeric** value is a class count, as before: `--nic 2`, `--gpu 1`.
   Repeating numeric values takes the largest.
-- Any **other** value is a model pattern. Repeated patterns are **ANDed**: each
-  must be satisfied by some device on the machine, not necessarily the same one.
+- Any **other** value is a model pattern. A pattern may carry a floor,
+  `model=N`, meaning at least N units of that model. `--nic 4 --nic
+  connectx6=2` therefore reads "four wired NICs, at least two of them
+  ConnectX-6". Units are summed across instances of the model, so one instance
+  with `count=2` satisfies it.
+- Repeated patterns are **ANDed**: each must be satisfied by the machine, not
+  necessarily by the same physical card.
 - Matching runs on a normalised key stored with each device model: lowercased,
   with spaces and common separators (`- _ . / ( ) [ ] , : + *`) removed. Thus
   `connectx7`, `ConnectX-7` and `connect-x-7` all match; a plain substring is
