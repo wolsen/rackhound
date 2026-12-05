@@ -78,9 +78,7 @@ def test_reported_total_respects_the_item_cap():
     client = make(handler)
     seen: list[int] = []
     list(
-        client.paginate(
-            allowlist.VIEW, "/api/v2/", max_items=50, on_total=seen.append
-        )
+        client.paginate(allowlist.VIEW, "/api/v2/", max_items=50, on_total=seen.append)
     )
     assert seen == [50]
 
@@ -198,7 +196,7 @@ def test_repr_does_not_leak_the_session():
         client.close()
 
 
-def test_json_slim_is_decompressed():
+def test_full_report_is_decompressed():
     payload = {"devices": [{"category": "DISK"}], "raw-devices-dmi": []}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -206,4 +204,4 @@ def test_json_slim_is_decompressed():
         return httpx.Response(200, content=lzma.compress(json.dumps(payload).encode()))
 
     client = make(handler)
-    assert client.fetch_json_slim(42) == payload
+    assert client.fetch_report(42) == payload

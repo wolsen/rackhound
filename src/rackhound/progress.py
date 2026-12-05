@@ -119,7 +119,7 @@ class Progress:
         assert self.phase is not None
         phase = self.phase
         prefix = f"[{self.step}/{self.steps}] " if self.steps else ""
-        parts = [f"{prefix}{phase.name:<12}"]
+        parts = [f"{prefix}{phase.name:<26}"]
         if phase.total:
             fraction = min(1.0, phase.count / phase.total)
             parts.append(f"{phase.count:>6}/{phase.total:<6} {fraction * 100:5.1f}%")

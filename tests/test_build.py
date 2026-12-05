@@ -180,7 +180,7 @@ class FakeClient:
     def get_page(self, endpoint, path, params=None):
         return []
 
-    def fetch_json_slim(self, report_id):
+    def fetch_report(self, report_id):
         assert report_id == 2
         return SLIM
 
@@ -196,7 +196,7 @@ def built(tmp_path: Path, monkeypatch) -> Path:
     profile = build.Profile(
         name="test",
         filter={"category": "server", "memory_gte": "64GiB"},
-        reports="slim",
+        reports="full",
     )
     build.run_build(settings, profile, log=lambda *_args: None, progress_mode="none")
     return settings.database

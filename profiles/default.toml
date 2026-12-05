@@ -14,10 +14,10 @@ memory_gte = "64GiB"
 # max_machines = 20000
 
 [reports]
-# none  -> no report data
-# list  -> memory, CPU and the five device classes from the report list (cheap)
-# slim  -> additionally download each report once for DISK/RAID/USB and DIMMs
-mode = "slim"
+# none    -> no report data
+# summary -> memory and CPU per machine, from the report index (cheap)
+# full    -> additionally read each report once for disks, DIMMs and threads
+mode = "full"
 # max = 2000
 # pacing = 0.1
 

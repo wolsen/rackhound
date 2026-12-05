@@ -43,6 +43,34 @@ The session cookie is a **live login** and is only used during the build. It is
 read from `RACKHOUND_SESSION_ID` or a `0600` file, is never written to the
 catalog, and is never printed. See `adr/0001-session-cookie-authentication.md`.
 
+## Build phases
+
+The build reports what it is doing in terms of the job, not the endpoint:
+
+| Phase | What it is doing | Cost |
+| --- | --- | --- |
+| Discovering machines | Selecting machines that match the profile | Paginated |
+| Reading machine details | Inventory: label, location, architecture, status | One call per 100 machines |
+| Locating machines | Rack, frame, shelf, PDU and switch placement | One call per 100 machines |
+| Reading report summaries | Memory and CPU from submitted test runs | One call per 100 machines |
+| Building the catalog | Deriving rows, deduplicating, canonicalizing names | Local |
+| Reading full reports | Per-machine report contents: disks, DIMMs, threads | One request per machine |
+| Reading relationships and ports | Opt-in extras (`relations`, `ports`) | One request per machine each |
+| Importing local ledgers | Your own device, link and placement files | Local |
+
+`--reports` controls the last two C3 steps:
+
+- `none` — no report data. Memory and thread counts stay unknown, so
+  `--memory` and `--threads` match nothing.
+- `summary` — memory and CPU per machine. Cheap; enough for `--memory`.
+- `full` — additionally one download per machine, which is the only source of
+  CPU thread counts, DIMM layout, and the disk/RAID/USB device list. Required
+  for `--threads`.
+
+Disks still cannot be classified as NVMe or rotational from the report: C3
+records them as SCSI devices with no media flag. That classification comes from
+your local device ledger.
+
 ## Querying
 
 The runtime CLI is read-only and has one HTTP verb removed from the codebase

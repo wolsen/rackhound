@@ -17,9 +17,11 @@ meaningless.
 The build reports phase, counts, rate and an estimated time to completion.
 
 - Progress goes to **stderr**, so stdout stays usable for data.
-- Phases are explicit: selecting, machines, labresources, reports, processing,
-  report files, machine extras, ledgers.
-- The selection phase takes its total from the server's `count` as soon as the
+- Phases are named by intent, not by the endpoint behind them: discovering
+  machines, reading machine details, locating machines, reading report
+  summaries, building the catalog, reading full reports, reading relationships
+  and ports, importing local ledgers.
+- The discovery phase takes its total from the server's `count` as soon as the
   first page arrives, capped by `--max-machines`. Without that, the longest
   phase is the one that cannot estimate itself. Later phases use the number of
   machines selected.

@@ -243,12 +243,12 @@ class C3Client:
                 return
             offset += limit
 
-    def fetch_json_slim(self, report_id: int) -> object:
-        """Download one submitted report as JSON.
+    def fetch_report(self, report_id: int) -> object:
+        """Download one full submitted report as JSON.
 
-        ``json_slim`` is a plain database read on the server: it does not touch
-        Swift and does not need a per-machine secret. The response is xz
-        compressed.
+        The wire format is ``json_slim``: a plain database read on the server,
+        so it touches neither Swift nor a per-machine secret. The response is
+        xz compressed.
         """
 
         path = f"/api/v2/submissions/{report_id}/download/"

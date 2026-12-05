@@ -42,7 +42,19 @@ from rackhound.sources import allowlist
 from rackhound.sources.c3 import C3Client, C3Error
 from rackhound.units import SizeError, parse_bytes, parse_int
 
-REPORT_MODES = ("none", "list", "slim")
+REPORT_MODES = ("none", "summary", "full")
+_REPORT_MODE_ALIASES = {"list": "summary", "slim": "full"}
+
+
+def report_mode(value: str) -> str:
+    """Canonical report depth, accepting the old implementation-shaped names."""
+
+    lowered = str(value).strip().lower()
+    lowered = _REPORT_MODE_ALIASES.get(lowered, lowered)
+    if lowered not in REPORT_MODES:
+        raise ConfigError(f"reports mode must be one of {REPORT_MODES}, got {value!r}")
+    return lowered
+
 
 # C3 device class -> (catalog category, subsystem hint).
 _C3_CATEGORY = {
@@ -68,7 +80,7 @@ class Profile:
     name: str = "default"
     filter: dict[str, Any] = field(default_factory=dict)
     max_machines: int | None = None
-    reports: str = "list"
+    reports: str = "summary"
     max_reports: int | None = None
     relations: bool = False
     ports: bool = False
@@ -90,14 +102,12 @@ def load_profile(path: Path | None) -> Profile:
     selection = raw.get("selection", {})
     profile.max_machines = _optional_int(selection.get("max_machines"))
     reports = raw.get("reports", {})
-    profile.reports = str(reports.get("mode", "list")).lower()
+    profile.reports = report_mode(str(reports.get("mode", "summary")))
     profile.max_reports = _optional_int(reports.get("max"))
     extras = raw.get("extras", {})
     profile.relations = bool(extras.get("relations", False))
     profile.ports = bool(extras.get("ports", False))
     profile.pacing = float(reports.get("pacing", 0.0))
-    if profile.reports not in REPORT_MODES:
-        raise ConfigError(f"{path}: reports.mode must be one of {REPORT_MODES}")
     return profile
 
 
@@ -610,6 +620,7 @@ def run_build(
     temporary = target.with_name(target.name + ".building")
     temporary.unlink(missing_ok=True)
 
+    profile.reports = report_mode(profile.reports)
     filters = normalise_filters(profile.filter)
     session = settings.resolve_session_id()
     started = utcnow()
@@ -618,7 +629,7 @@ def run_build(
     steps = 3  # selecting, machines, labresources
     steps += 1 if profile.reports != "none" else 0
     steps += 1  # processing
-    steps += 1 if profile.reports == "slim" else 0
+    steps += 1 if profile.reports == "full" else 0
     steps += 1 if (profile.relations or profile.ports) else 0
     steps += 1 if ledgers else 0
     progress.set_steps(steps)
@@ -657,7 +668,7 @@ def run_build(
         )
 
         if ledgers:
-            progress.start("ledgers", len(ledgers))
+            progress.start("Importing local ledgers", len(ledgers))
             for path in ledgers:
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 bundle_id = _bundle(
@@ -739,7 +750,7 @@ def _pull(
         timeout=settings.request_timeout,
         page_limit=settings.page_limit,
     ) as client:
-        progress.start("selecting")
+        progress.start("Discovering machines")
         client.check()
         progress.note("authenticated to the source")
 
@@ -786,7 +797,7 @@ def _pull(
         ids = [row.canonical_id for row in view_rows]
 
         machines: dict[str, MachineRow] = {}
-        progress.start("machines", len(ids))
+        progress.start("Reading machine details", len(ids))
         for chunk in chunks(ids, settings.id_chunk):
             for raw in client.paginate(
                 allowlist.MACHINES,
@@ -799,7 +810,7 @@ def _pull(
         progress.finish()
 
         labresources: dict[str, LabResourceRow] = {}
-        progress.start("labresources", len(ids))
+        progress.start("Locating machines", len(ids))
         for chunk in chunks(ids, settings.id_chunk):
             for raw in client.paginate(
                 allowlist.LABRESOURCES,
@@ -813,7 +824,7 @@ def _pull(
 
         reports: dict[str, list[ReportRow]] = {}
         if profile.reports != "none":
-            progress.start("reports", len(ids))
+            progress.start("Reading report summaries", len(ids))
             for chunk in chunks(ids, settings.id_chunk):
                 for raw in client.paginate(
                     allowlist.REPORTS,
@@ -834,7 +845,7 @@ def _pull(
                 f"for {len(reports)} machines"
             )
 
-        progress.start("processing", len(view_rows))
+        progress.start("Building the catalog", len(view_rows))
         for row in view_rows:
             canonical_id = row.canonical_id
             machine_row = machines.get(canonical_id)
@@ -895,26 +906,26 @@ def _pull(
             progress.advance()
         progress.finish()
 
-        slim_used = 0
-        slim_devices = 0
-        slim_dimms = 0
+        full_used = 0
+        full_devices = 0
+        full_dimms = 0
         candidates = [
             (canonical_id, reports[canonical_id])
             for canonical_id in ids
             if reports.get(canonical_id)
         ]
-        if profile.reports == "slim":
+        if profile.reports == "full":
             budget = profile.max_reports
             total = len(candidates) if budget is None else min(len(candidates), budget)
-            progress.start("report files", total)
+            progress.start("Reading full reports", total)
             for canonical_id, all_reports in candidates:
-                if budget is not None and slim_used >= budget:
+                if budget is not None and full_used >= budget:
                     break
                 newest = _newest_report(all_reports)
                 if newest is None:
                     progress.advance()
                     continue
-                dimms, devices = _apply_slim(
+                dimms, devices = _apply_full_report(
                     connection,
                     client,
                     canonical_id,
@@ -922,20 +933,20 @@ def _pull(
                     bundle_id=selection_bundle,
                     keep_raw=keep_raw,
                 )
-                slim_used += 1
-                slim_dimms += dimms
-                slim_devices += devices
+                full_used += 1
+                full_dimms += dimms
+                full_devices += devices
                 progress.advance()
                 if profile.pacing:
                     time.sleep(profile.pacing)
             progress.finish()
             progress.note(
-                f"read {slim_used} report files: {slim_devices} device groups, "
-                f"{slim_dimms} DIMMs"
+                f"read {full_used} full reports: {full_devices} device groups, "
+                f"{full_dimms} DIMMs"
             )
 
         if profile.relations or profile.ports:
-            progress.start("machine extras", len(ids))
+            progress.start("Reading relationships and ports", len(ids))
             for canonical_id in ids:
                 _per_machine(
                     connection, client, canonical_id, profile, selection_bundle
@@ -944,14 +955,14 @@ def _pull(
             progress.finish()
 
         counts["reports"] = sum(len(value) for value in reports.values())
-        counts["reports_slim"] = slim_used
-        counts["report_devices"] = slim_devices
-        counts["memory_modules"] = slim_dimms
+        counts["reports_full"] = full_used
+        counts["report_devices"] = full_devices
+        counts["memory_modules"] = full_dimms
         counts["labresources"] = len(labresources)
         return counts
 
 
-def _apply_slim(
+def _apply_full_report(
     connection: sqlite3.Connection,
     client: C3Client,
     canonical_id: str,
@@ -963,7 +974,7 @@ def _apply_slim(
     """Read one submitted report and fold its devices and DIMMs in."""
 
     try:
-        payload = client.fetch_json_slim(report_id)
+        payload = client.fetch_report(report_id)
     except C3Error as exc:
         _issue(connection, "report-unavailable", canonical_id, str(exc))
         return 0, 0
@@ -1147,8 +1158,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--reports",
-        choices=REPORT_MODES,
-        help="report depth: none, list (memory), slim (devices and DIMMs)",
+        choices=(*REPORT_MODES, "list", "slim"),
+        help="report depth: none, summary (memory and CPU), full (devices and DIMMs)",
     )
     parser.add_argument("--max-machines", type=int)
     parser.add_argument("--max-reports", type=int)
@@ -1177,7 +1188,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         profile = load_profile(args.profile) if args.profile else Profile()
         if args.reports:
-            profile.reports = args.reports
+            profile.reports = report_mode(args.reports)
         if args.max_machines is not None:
             profile.max_machines = args.max_machines
         if args.max_reports is not None:
