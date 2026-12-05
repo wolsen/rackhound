@@ -18,7 +18,7 @@ This directory records notable architecture decisions for this repository.
 | [0010](0010-location-tree.md) | Location hierarchy is a tree queried with CTEs | Accepted | — |
 | [0011](0011-devices-are-model-and-instance.md) | Devices are a model plus instances; media is not bus | Accepted | — |
 | [0012](0012-report-scoped-hardware-facts.md) | Memory, CPU and DIMM facts are report-scoped | Accepted | — |
-| [0013](0013-bounded-requests-and-staleness.md) | Bounded requests, provenance and a staleness guard | Accepted | — |
+| [0013](0013-bounded-requests-and-staleness.md) | Bounded requests, provenance and a staleness guard | Deprecated | [0029](0029-catalog-age-is-reported.md) |
 | [0014](0014-catalog-engine.md) | SQLite is the catalog engine; the benchmark is evidence | Accepted | — |
 | [0015](0015-catalog-is-confidential.md) | The local catalog copy is confidential | Accepted | — |
 | [0016](0016-distribution-and-portability.md) | Distribution and portability | Accepted | — |
@@ -33,6 +33,7 @@ This directory records notable architecture decisions for this repository.
 | [0025](0025-location-filters.md) | Location filters follow the source's hierarchy | Accepted | — |
 | [0027](0027-nic-card-counts.md) | NIC counts are cards derived from PCI addresses | Accepted | — |
 | [0028](0028-response-cache.md) | Source responses are cached on the build host | Accepted | — |
+| [0029](0029-catalog-age-is-reported.md) | Catalog age is reported, never refused | Accepted | — |
 
 ## Conventions
 

@@ -5,16 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
-from rackhound.queries import (
-    FindSpec,
-    StaleCatalog,
-    catalog_age_days,
-    ensure_fresh,
-    run_find,
-    show_machine,
-)
+from rackhound.provenance import catalog_age_days
+from rackhound.queries import FindSpec, run_find, show_machine
 
 
 def ids(rows) -> set[str]:
@@ -160,7 +152,7 @@ def test_show_machine(catalog: sqlite3.Connection):
     assert record["links"][0]["related_machine_id"] == "202310-00001"
 
 
-def test_staleness_guard(catalog: sqlite3.Connection, catalog_path):
+def test_catalog_age_is_reported(catalog: sqlite3.Connection, catalog_path):
     old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
     writable = sqlite3.connect(catalog_path)
     writable.execute(
@@ -169,6 +161,3 @@ def test_staleness_guard(catalog: sqlite3.Connection, catalog_path):
     writable.commit()
     writable.close()
     assert catalog_age_days(catalog) > 29
-    with pytest.raises(StaleCatalog):
-        ensure_fresh(catalog, days=7, allow_stale=False)
-    ensure_fresh(catalog, days=7, allow_stale=True)

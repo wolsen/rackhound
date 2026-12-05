@@ -17,6 +17,10 @@ def invoke(*args: str):
     return runner.invoke(app, list(args))
 
 
+def rows_of(result) -> list[dict]:
+    return json.loads(result.output)["rows"]
+
+
 def test_find_uses_bare_noun_flags(catalog_path):
     result = invoke(
         "find",
@@ -30,7 +34,7 @@ def test_find_uses_bare_noun_flags(catalog_path):
         "json",
     )
     assert result.exit_code == 0, result.output
-    records = json.loads(result.output)
+    records = rows_of(result)
     assert {record["canonical_id"] for record in records} == {
         "202410-35902",
         "202310-00001",
@@ -42,9 +46,7 @@ def test_media_and_nvme_flags(catalog_path):
         "find", "--db", str(catalog_path), "--nvme", "2", "--format", "json"
     )
     assert result.exit_code == 0, result.output
-    assert [record["canonical_id"] for record in json.loads(result.output)] == [
-        "202410-35902"
-    ]
+    assert [record["canonical_id"] for record in rows_of(result)] == ["202410-35902"]
 
 
 def test_host_flag(catalog_path):
@@ -52,7 +54,7 @@ def test_host_flag(catalog_path):
         "find", "--db", str(catalog_path), "--host", "dl380", "--format", "json"
     )
     assert result.exit_code == 0, result.output
-    records = json.loads(result.output)
+    records = rows_of(result)
     assert [record["canonical_id"] for record in records] == ["202310-00001"]
     assert records[0]["device_id"] == "dl380-01"
 
@@ -60,13 +62,11 @@ def test_host_flag(catalog_path):
 def test_gpu_and_nic_flags(catalog_path):
     gpus = invoke("find", "--db", str(catalog_path), "--gpu", "2", "--format", "json")
     assert gpus.exit_code == 0, gpus.output
-    assert [record["canonical_id"] for record in json.loads(gpus.output)] == [
-        "202410-35902"
-    ]
+    assert [record["canonical_id"] for record in rows_of(gpus)] == ["202410-35902"]
 
     nics = invoke("find", "--db", str(catalog_path), "--nic", "1", "--format", "json")
     assert nics.exit_code == 0, nics.output
-    assert {record["canonical_id"] for record in json.loads(nics.output)} == {
+    assert {record["canonical_id"] for record in rows_of(nics)} == {
         "202410-35902",
         "202310-00001",
     }
@@ -89,7 +89,7 @@ def test_hardware_type_query(catalog_path):
         "json",
     )
     assert result.exit_code == 0, result.output
-    records = json.loads(result.output)
+    records = rows_of(result)
     assert [record["canonical_id"] for record in records] == ["202410-35902"]
 
 
@@ -98,9 +98,7 @@ def test_rack_filter(catalog_path):
         "find", "--db", str(catalog_path), "--rack", "R12", "--format", "json"
     )
     assert result.exit_code == 0, result.output
-    assert [row["canonical_id"] for row in json.loads(result.output)] == [
-        "202410-35902"
-    ]
+    assert [row["canonical_id"] for row in rows_of(result)] == ["202410-35902"]
 
 
 def test_compound_hardware_query(catalog_path):
@@ -116,15 +114,13 @@ def test_compound_hardware_query(catalog_path):
         "json",
     )
     assert result.exit_code == 0, result.output
-    assert [row["canonical_id"] for row in json.loads(result.output)] == [
-        "202410-35902"
-    ]
+    assert [row["canonical_id"] for row in rows_of(result)] == ["202410-35902"]
 
     too_many = invoke(
         "find", "--db", str(catalog_path), "--nic", "3x2", "--format", "json"
     )
     assert too_many.exit_code == 0, too_many.output
-    assert json.loads(too_many.output) == []
+    assert rows_of(too_many) == []
 
 
 def test_invalid_model_minimum_is_a_usage_error(catalog_path):
@@ -137,7 +133,7 @@ def test_bare_memory_number_means_gib(catalog_path):
         "find", "--db", str(catalog_path), "--memory", "64", "--format", "json"
     )
     assert result.exit_code == 0, result.output
-    assert {row["canonical_id"] for row in json.loads(result.output)} == {
+    assert {row["canonical_id"] for row in rows_of(result)} == {
         "202410-35902",
         "202310-00001",
     }
@@ -148,7 +144,7 @@ def test_model_pattern_ignores_separators(catalog_path):
         "find", "--db", str(catalog_path), "--nic", "connectx-7", "--format", "json"
     )
     assert result.exit_code == 0, result.output
-    assert {row["canonical_id"] for row in json.loads(result.output)} == {
+    assert {row["canonical_id"] for row in rows_of(result)} == {
         "202410-35902",
         "202310-00001",
     }
@@ -167,7 +163,7 @@ def test_status_reports_build_and_counts(catalog_path):
     assert report["build"]["profile"] == "test"
 
 
-def test_stale_catalog_is_refused(catalog_path):
+def test_old_catalog_still_answers(catalog_path):
     old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
     writable = sqlite3.connect(catalog_path)
     writable.execute(
@@ -176,11 +172,9 @@ def test_stale_catalog_is_refused(catalog_path):
     writable.commit()
     writable.close()
 
-    refused = invoke("find", "--db", str(catalog_path))
-    assert refused.exit_code != 0
-
-    allowed = invoke("find", "--db", str(catalog_path), "--allow-stale")
-    assert allowed.exit_code == 0, allowed.output
+    result = invoke("find", "--db", str(catalog_path), "--format", "json")
+    assert result.exit_code == 0, result.output
+    assert rows_of(result)
 
 
 def test_sql_is_read_only(catalog_path):
@@ -194,3 +188,46 @@ def test_dump_writes_jsonl(catalog_path, tmp_path):
     assert result.exit_code == 0, result.output
     assert (out / "machines.jsonl").is_file()
     assert (out / "devices.jsonl").is_file()
+
+
+def test_json_envelope_reports_catalog_age(catalog_path):
+    result = invoke("find", "--db", str(catalog_path), "--format", "json")
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["count"] == len(payload["rows"]) == 4
+    assert payload["as_of"] == payload["catalog_built_at"]
+    assert payload["age_days"] is not None
+    assert payload["age_days"] < 1
+
+
+def test_jsonl_starts_with_a_meta_record(catalog_path):
+    result = invoke(
+        "find", "--db", str(catalog_path), "--format", "jsonl", "--limit", "2"
+    )
+    assert result.exit_code == 0, result.output
+    lines = [json.loads(line) for line in result.output.splitlines()]
+    assert lines[0]["kind"] == "meta"
+    assert lines[0]["count"] == 2
+    assert lines[0]["catalog_built_at"] == lines[0]["as_of"]
+    assert all("canonical_id" in line for line in lines[1:])
+
+
+def test_show_wraps_the_machine_in_an_envelope(catalog_path):
+    result = invoke("show", "202410-35902", "--db", str(catalog_path))
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["machine"]["canonical_id"] == "202410-35902"
+    assert payload["catalog_built_at"]
+    assert payload["age_days"] is not None
+
+
+def test_dump_meta_has_no_age(catalog_path, tmp_path):
+    out = tmp_path / "dump"
+    result = invoke("dump", "--db", str(catalog_path), "--out", str(out))
+    assert result.exit_code == 0, result.output
+    text = (out / "meta.jsonl").read_text()
+    meta = json.loads(text)
+    assert meta["kind"] == "meta"
+    assert meta["machines"] == 4
+    assert meta["schema_version"] == 7
+    assert "age_days" not in meta

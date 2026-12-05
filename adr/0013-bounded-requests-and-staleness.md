@@ -1,6 +1,7 @@
 # 0013 - Bounded requests, provenance and a staleness guard
 
-- Status: Accepted
+- Status: Deprecated
+- Superseded by: 0029
 
 ## Context
 
@@ -21,15 +22,14 @@ one request each.
   request.
 - Every build writes a `build_run` row with the profile, filters, counts and
   error, and a `source_bundle` row with its origin and content hash.
-- `status` reports catalog age from the build metadata. `find`, `show` and
-  `dump` refuse to present a catalog older than seven days without
-  `--allow-stale`.
+- `status` reports catalog age from the build metadata. The age gate that
+  once refused old catalogs is removed by ADR-0029.
 - Retries use bounded attempts with jittered exponential backoff; a 4xx is not
   retried, and an authentication failure is not retried at all.
 
 ## Consequences
 
 - A build is reproducible and auditable: which filters produced which counts.
-- A six-month-old snap cannot quietly answer as if current.
+- A six-month-old snap answers, and says how old it is.
 - The cap makes the cost of "thorough" visible: a flag is a decision, not a
   hidden default.

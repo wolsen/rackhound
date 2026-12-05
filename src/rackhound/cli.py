@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -17,15 +18,8 @@ import typer
 from rackhound import __version__, db
 from rackhound.config import Settings
 from rackhound.dump import dump_all
-from rackhound.queries import (
-    FindSpec,
-    StaleCatalog,
-    catalog_age_days,
-    counts,
-    ensure_fresh,
-    run_find,
-    show_machine,
-)
+from rackhound.provenance import provenance
+from rackhound.queries import FindSpec, counts, run_find, show_machine
 from rackhound.units import SizeError, format_bytes, parse_bytes
 
 app = typer.Typer(
@@ -133,12 +127,35 @@ def _rows_as_dicts(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def _render(rows: list[sqlite3.Row], output_format: str) -> None:
+def _meta_line(meta: dict[str, Any], count: int) -> dict[str, Any]:
+    return {
+        "kind": "meta",
+        "as_of": meta["catalog_built_at"],
+        "catalog_built_at": meta["catalog_built_at"],
+        "age_days": meta["age_days"],
+        "count": count,
+    }
+
+
+def _render(
+    rows: list[sqlite3.Row],
+    output_format: str,
+    meta: dict[str, Any] | None = None,
+) -> None:
     records = _rows_as_dicts(rows)
     if output_format == "json":
-        typer.echo(json.dumps(records, indent=2, ensure_ascii=False, default=str))
+        payload = {
+            "as_of": meta["catalog_built_at"] if meta else None,
+            "catalog_built_at": meta["catalog_built_at"] if meta else None,
+            "age_days": meta["age_days"] if meta else None,
+            "count": len(records),
+            "rows": records,
+        }
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
         return
     if output_format == "jsonl":
+        if meta is not None:
+            typer.echo(json.dumps(_meta_line(meta, len(records)), ensure_ascii=False))
         for record in records:
             typer.echo(json.dumps(record, ensure_ascii=False, default=str))
         return
@@ -249,7 +266,6 @@ def find(
         "table", "--format", "-f", help="table, json, jsonl, csv"
     ),
     database: Path | None = typer.Option(None, "--db"),
-    allow_stale: bool = typer.Option(False, "--allow-stale"),
 ) -> None:
     """Filter machines in the catalog."""
 
@@ -261,13 +277,8 @@ def find(
         _fail(str(exc))
         return  # pragma: no cover - _fail exits
 
-    connection, settings = _open(database)
+    connection, _ = _open(database)
     try:
-        ensure_fresh(
-            connection,
-            days=settings.stale_after_days,
-            allow_stale=allow_stale,
-        )
         nvme_count, nvme_models = _count_and_patterns(nvme)
         rotational_count, rotational_models = _count_and_patterns(rotational)
         gpu_count, gpu_models = _count_and_patterns(gpu)
@@ -306,15 +317,13 @@ def find(
             sql=sql_query,
         )
         rows = run_find(connection, spec)
-    except StaleCatalog as exc:
-        _fail(str(exc))
-        return  # pragma: no cover
+        meta = provenance(connection)
     except sqlite3.Error as exc:
         _fail(f"query failed: {exc}")
         return  # pragma: no cover
     finally:
         connection.close()
-    _render(rows, output_format)
+    _render(rows, output_format, meta)
 
 
 @app.command()
@@ -322,19 +331,13 @@ def show(
     canonical_id: str = typer.Argument(..., help="machine canonical ID"),
     output_format: str = typer.Option("json", "--format", "-f", help="json, jsonl"),
     database: Path | None = typer.Option(None, "--db"),
-    allow_stale: bool = typer.Option(False, "--allow-stale"),
 ) -> None:
     """Show everything known about one machine."""
 
-    connection, settings = _open(database)
+    connection, _ = _open(database)
     try:
-        ensure_fresh(
-            connection, days=settings.stale_after_days, allow_stale=allow_stale
-        )
         record = show_machine(connection, canonical_id)
-    except StaleCatalog as exc:
-        _fail(str(exc))
-        return  # pragma: no cover
+        meta = provenance(connection)
     finally:
         connection.close()
 
@@ -343,9 +346,16 @@ def show(
         return  # pragma: no cover
 
     if output_format == "jsonl":
+        typer.echo(json.dumps(_meta_line(meta, 1), ensure_ascii=False))
         typer.echo(json.dumps(record, ensure_ascii=False, default=str))
     else:
-        typer.echo(json.dumps(record, indent=2, ensure_ascii=False, default=str))
+        payload = {
+            "as_of": meta["catalog_built_at"],
+            "catalog_built_at": meta["catalog_built_at"],
+            "age_days": meta["age_days"],
+            "machine": record,
+        }
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
 
 
 @app.command()
@@ -358,7 +368,8 @@ def status(
     connection, settings = _open(database)
     try:
         inventory = counts(connection)
-        age = catalog_age_days(connection)
+        catalog = provenance(connection)
+        age = catalog["age_days"]
         meta = {
             row["key"]: row["value"]
             for row in connection.execute("SELECT key, value FROM meta")
@@ -373,8 +384,7 @@ def status(
         report: dict[str, Any] = {
             "catalog": str(settings.database),
             "version": __version__,
-            "age_days": round(age, 2) if age is not None else None,
-            "stale_after_days": settings.stale_after_days,
+            "age_days": age,
             "build": {
                 "profile": meta.get("build.profile"),
                 "finished_at": meta.get("build.finished_at"),
@@ -383,6 +393,10 @@ def status(
             },
             "counts": inventory,
             "data_issues": issues,
+            "snap": {
+                "revision": os.environ.get("SNAP_REVISION"),
+                "channel": os.environ.get("SNAP_CHANNEL"),
+            },
         }
     finally:
         connection.close()
@@ -394,14 +408,16 @@ def status(
     typer.echo(f"catalog   : {report['catalog']}")
     typer.echo(f"version   : {report['version']}")
     if age is not None:
-        typer.echo(
-            f"age       : {age:.1f} days (refuses to answer after "
-            f"{settings.stale_after_days})"
-        )
+        typer.echo(f"age       : {age:.1f} days")
     else:
         typer.echo("age       : unknown")
     typer.echo(f"profile   : {report['build']['profile']}")
     typer.echo(f"built     : {report['build']['finished_at']}")
+    if report["snap"]["revision"]:
+        typer.echo(
+            f"snap      : revision {report['snap']['revision']}"
+            f" ({report['snap']['channel'] or 'unknown channel'})"
+        )
     typer.echo("counts    : " + ", ".join(f"{k}={v}" for k, v in inventory.items()))
     if issues:
         typer.echo("issues    :")
@@ -413,20 +429,13 @@ def status(
 def dump(
     out: Path | None = typer.Option(None, "--out", help="directory for the JSONL tree"),
     database: Path | None = typer.Option(None, "--db"),
-    allow_stale: bool = typer.Option(False, "--allow-stale"),
 ) -> None:
     """Write a stably ordered JSONL dump for grep, jq and git diff."""
 
     connection, settings = _open(database)
     target = out or (settings.cache_dir / "dump")
     try:
-        ensure_fresh(
-            connection, days=settings.stale_after_days, allow_stale=allow_stale
-        )
         written = dump_all(connection, target)
-    except StaleCatalog as exc:
-        _fail(str(exc))
-        return  # pragma: no cover
     finally:
         connection.close()
 
@@ -440,25 +449,19 @@ def sql_query(
     query: str = typer.Argument(..., help="read-only SQL"),
     output_format: str = typer.Option("table", "--format", "-f"),
     database: Path | None = typer.Option(None, "--db"),
-    allow_stale: bool = typer.Option(False, "--allow-stale"),
 ) -> None:
     """Run one read-only query against the catalog."""
 
-    connection, settings = _open(database)
+    connection, _ = _open(database)
     try:
-        ensure_fresh(
-            connection, days=settings.stale_after_days, allow_stale=allow_stale
-        )
         rows = connection.execute(query).fetchall()
-    except StaleCatalog as exc:
-        _fail(str(exc))
-        return  # pragma: no cover
+        meta = provenance(connection)
     except sqlite3.Error as exc:
         _fail(f"query failed: {exc}")
         return  # pragma: no cover
     finally:
         connection.close()
-    _render(rows, output_format)
+    _render(rows, output_format, meta)
 
 
 @app.command()

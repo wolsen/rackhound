@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from rackhound.locations import location_path
+from rackhound.provenance import provenance
 
 # (file name, SQL, ordered column names). The SQL order is explicit so two
 # builds produce a diffable file.
@@ -195,11 +196,34 @@ def iter_entity(connection: sqlite3.Connection, index: int) -> Iterator[dict[str
         yield _record(connection, row, columns)
 
 
+def meta_record(connection: sqlite3.Connection) -> dict[str, Any]:
+    """Stable provenance for the dump tree.
+
+    Deliberately has no age: the dump is byte-identical for the same catalog,
+    and age belongs to the moment the file is read (ADR-0029).
+    """
+
+    record: dict[str, Any] = {"kind": "meta"}
+    record.update(provenance(connection, include_age=False))
+    record["machines"] = int(
+        connection.execute("SELECT count(*) FROM machine").fetchone()[0]
+    )
+    record["source_bundles"] = int(
+        connection.execute("SELECT count(*) FROM source_bundle").fetchone()[0]
+    )
+    return record
+
+
 def dump_all(connection: sqlite3.Connection, out: Path) -> dict[str, int]:
     """Write the whole catalog as JSONL and return per-file record counts."""
 
     out.mkdir(parents=True, exist_ok=True)
     written: dict[str, int] = {}
+    (out / "meta.jsonl").write_text(
+        json.dumps(meta_record(connection), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    written["meta.jsonl"] = 1
     for index, (name, _sql, _columns) in enumerate(ENTITIES):
         count = 0
         target = out / name

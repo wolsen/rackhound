@@ -178,9 +178,11 @@ is inside each box. It is created `0600` and should stay that way.
 | `sql` | Run one read-only SQL query |
 | `browse` | Serve the catalog with Datasette, if installed |
 
-`find`, `show`, `dump` and `sql` refuse to use a catalog older than seven days
-unless you pass `--allow-stale`. The database is opened read-only and with
-`PRAGMA query_only`, so a stray statement cannot change it.
+The catalog ships inside the snap, so its age is the age of the installed
+revision. `status` and every machine result report the build time, and
+`snap refresh` (or `snap refresh --hold`) is the way to change it. The database
+is opened read-only and with `PRAGMA query_only`, so a stray statement cannot
+change it.
 
 ## Development
 

@@ -41,7 +41,6 @@ class Settings(BaseSettings):
     page_limit: int = 200
     id_chunk: int = 100
     request_timeout: float = 30.0
-    stale_after_days: int = 7
 
     # Build-host HTTP cache: warm rebuilds make almost no requests.
     http_cache: bool = True

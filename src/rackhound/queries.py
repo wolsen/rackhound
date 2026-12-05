@@ -9,15 +9,10 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import Any
 
 from rackhound import arch
 from rackhound.text import normalise_pattern
-
-
-class StaleCatalog(RuntimeError):
-    """The catalog is older than the operator is willing to accept."""
 
 
 @dataclass
@@ -331,39 +326,6 @@ def run_find(connection: sqlite3.Connection, spec: FindSpec) -> list[sqlite3.Row
     sql, params = build_find(spec, connection)
     cursor = connection.execute(sql, params)
     return cursor.fetchall()
-
-
-def catalog_age_days(connection: sqlite3.Connection) -> float | None:
-    row = connection.execute(
-        "SELECT value FROM meta WHERE key = 'build.finished_at'"
-    ).fetchone()
-    stamp = row["value"] if row else None
-    if not stamp:
-        row = connection.execute(
-            "SELECT max(last_seen_at) AS value FROM machine"
-        ).fetchone()
-        stamp = row["value"] if row else None
-    if not stamp:
-        return None
-    try:
-        moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return (datetime.now(UTC) - moment).total_seconds() / 86400
-
-
-def ensure_fresh(
-    connection: sqlite3.Connection, *, days: int, allow_stale: bool
-) -> float | None:
-    age = catalog_age_days(connection)
-    if age is not None and age > days and not allow_stale:
-        raise StaleCatalog(
-            f"catalog is {age:.1f} days old (limit {days}); "
-            "install a newer snapshot or pass --allow-stale"
-        )
-    return age
 
 
 def counts(connection: sqlite3.Connection) -> dict[str, int]:
