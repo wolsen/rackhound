@@ -198,7 +198,7 @@ def built(tmp_path: Path, monkeypatch) -> Path:
         filter={"category": "server", "memory_gte": "64GiB"},
         reports="slim",
     )
-    build.run_build(settings, profile, log=lambda *_args: None)
+    build.run_build(settings, profile, log=lambda *_args: None, progress_mode="none")
     return settings.database
 
 

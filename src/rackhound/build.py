@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -36,6 +37,7 @@ from rackhound.models import (
     first_dict,
     name_of,
 )
+from rackhound.progress import Progress
 from rackhound.sources import allowlist
 from rackhound.sources.c3 import C3Client, C3Error
 from rackhound.units import SizeError, parse_bytes, parse_int
@@ -599,6 +601,7 @@ def run_build(
     out: Path | None = None,
     keep_raw: bool = True,
     log: Any = print,
+    progress_mode: str = "auto",
 ) -> Path:
     """Build a catalog and return its path."""
 
@@ -611,6 +614,7 @@ def run_build(
     session = settings.resolve_session_id()
     started = utcnow()
 
+    progress = Progress(mode=progress_mode)
     connection = db.connect_build(temporary)
     try:
         connection.execute(
@@ -634,10 +638,19 @@ def run_build(
         db.set_meta(connection, "catalog.created_by", "rackhound.build")
 
         counts = _pull(
-            settings, profile, filters, session, connection, build_id, log, keep_raw
+            settings,
+            profile,
+            filters,
+            session,
+            connection,
+            build_id,
+            log,
+            keep_raw,
+            progress,
         )
 
         if ledgers:
+            progress.start("ledgers", len(ledgers))
             for path in ledgers:
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 bundle_id = _bundle(
@@ -658,7 +671,9 @@ def run_build(
                 counts["ledger_placements"] = (
                     counts.get("ledger_placements", 0) + result.placements
                 )
-                log(f"ledger {path.name}: {result.rows} rows")
+                progress.note(f"ledger {path.name}: {result.rows} rows")
+                progress.advance()
+            progress.finish()
 
         _finalise(connection, counts, build_id, keep_raw)
         connection.commit()
@@ -671,7 +686,24 @@ def run_build(
         temporary.chmod(0o600)
         os.replace(temporary, target)
         target.chmod(0o600)
-        log(f"catalog written to {target} ({target.stat().st_size / 1024**2:.1f} MiB)")
+        size = target.stat().st_size / 1024**2
+        progress.note(
+            "build complete: "
+            + ", ".join(
+                f"{key}={value}"
+                for key, value in sorted(counts.items())
+                if key.startswith(
+                    (
+                        "machines",
+                        "reports",
+                        "report_devices",
+                        "memory_modules",
+                        "ledger",
+                    )
+                )
+            )
+        )
+        progress.note(f"catalog written to {target} ({size:.1f} MiB)")
         return target
 
     except BaseException:
@@ -689,6 +721,7 @@ def _pull(
     build_id: int,
     log: Any,
     keep_raw: bool,
+    progress: Progress,
 ) -> dict[str, int]:
     counts: dict[str, int] = {}
     now = utcnow()
@@ -699,8 +732,9 @@ def _pull(
         timeout=settings.request_timeout,
         page_limit=settings.page_limit,
     ) as client:
+        progress.start("selecting")
         client.check()
-        log("authenticated; selecting machines")
+        progress.note("authenticated to the source")
 
         view_rows: list[ViewRow] = []
         seen: dict[str, ViewRow] = {}
@@ -721,10 +755,15 @@ def _pull(
                 continue
             seen[canonical_id] = row
             view_rows.append(row)
+            progress.advance()
+        progress.finish()
 
         counts["machines"] = len(view_rows)
         counts["redundant_view_rows"] = duplicates
-        log(f"selected {len(view_rows)} machines ({duplicates} redundant rows)")
+        progress.note(
+            f"selected {len(view_rows)} machines "
+            f"({duplicates} redundant view rows collapsed)"
+        )
 
         selection_bundle = _bundle(
             connection,
@@ -735,7 +774,9 @@ def _pull(
         )
 
         ids = [row.canonical_id for row in view_rows]
+
         machines: dict[str, MachineRow] = {}
+        progress.start("machines", len(ids))
         for chunk in chunks(ids, settings.id_chunk):
             for raw in client.paginate(
                 allowlist.MACHINES,
@@ -744,8 +785,11 @@ def _pull(
             ):
                 machine = MachineRow.model_validate(raw)
                 machines[machine.canonical_id] = machine
+            progress.advance(len(chunk))
+        progress.finish()
 
         labresources: dict[str, LabResourceRow] = {}
+        progress.start("labresources", len(ids))
         for chunk in chunks(ids, settings.id_chunk):
             for raw in client.paginate(
                 allowlist.LABRESOURCES,
@@ -754,9 +798,12 @@ def _pull(
             ):
                 lab = LabResourceRow.model_validate(raw)
                 labresources.setdefault(lab.canonical_id, lab)
+            progress.advance(len(chunk))
+        progress.finish()
 
         reports: dict[str, list[ReportRow]] = {}
         if profile.reports != "none":
+            progress.start("reports", len(ids))
             for chunk in chunks(ids, settings.id_chunk):
                 for raw in client.paginate(
                     allowlist.REPORTS,
@@ -770,13 +817,15 @@ def _pull(
                     reports.setdefault(key, []).append(report)
                     if keep_raw:
                         _raw(connection, selection_bundle, "report", key, raw)
+                progress.advance(len(chunk))
+            progress.finish()
+            progress.note(
+                f"found {sum(len(value) for value in reports.values())} reports "
+                f"for {len(reports)} machines"
+            )
 
-        slim_budget = profile.max_reports
-        slim_used = 0
-        slim_devices = 0
-        slim_dimms = 0
-
-        for index, row in enumerate(view_rows, start=1):
+        progress.start("processing", len(view_rows))
+        for row in view_rows:
             canonical_id = row.canonical_id
             machine_row = machines.get(canonical_id)
             all_reports = reports.get(canonical_id, [])
@@ -833,94 +882,56 @@ def _pull(
                     bundle_id=selection_bundle,
                     source="c3-report",
                 )
+            progress.advance()
+        progress.finish()
 
-            if (
-                profile.reports == "slim"
-                and newest is not None
-                and (slim_budget is None or slim_used < slim_budget)
-            ):
-                try:
-                    payload = client.fetch_json_slim(newest.submission)
-                except C3Error as exc:
-                    _issue(
-                        connection,
-                        "report-unavailable",
-                        canonical_id,
-                        str(exc),
-                    )
-                    payload = None
+        slim_used = 0
+        slim_devices = 0
+        slim_dimms = 0
+        candidates = [
+            (canonical_id, reports[canonical_id])
+            for canonical_id in ids
+            if reports.get(canonical_id)
+        ]
+        if profile.reports == "slim" and candidates:
+            budget = profile.max_reports
+            total = len(candidates) if budget is None else min(len(candidates), budget)
+            progress.start("report files", total)
+            for canonical_id, all_reports in candidates:
+                if budget is not None and slim_used >= budget:
+                    break
+                newest = _newest_report(all_reports)
+                if newest is None:
+                    progress.advance()
+                    continue
+                dimms, devices = _apply_slim(
+                    connection,
+                    client,
+                    canonical_id,
+                    newest.submission,
+                    bundle_id=selection_bundle,
+                    keep_raw=keep_raw,
+                )
                 slim_used += 1
-                if isinstance(payload, dict):
-                    if keep_raw:
-                        _raw(
-                            connection,
-                            selection_bundle,
-                            "report-slim",
-                            canonical_id,
-                            payload,
-                        )
-                    slim_dimms += _dimms_from_payload(
-                        connection,
-                        canonical_id,
-                        payload,
-                        bundle_id=selection_bundle,
-                        source="c3-report",
-                    )
-                    groups = _device_groups(payload.get("devices"))
-                    slim_devices += _write_device_groups(
-                        connection,
-                        canonical_id,
-                        groups,
-                        bundle_id=selection_bundle,
-                        source="c3-report",
-                    )
-                    dmi_model, dmi_cores, dmi_threads = _cpu_from_dmi(payload)
-                    if dmi_model or dmi_cores or dmi_threads:
-                        connection.execute(
-                            """
-                            UPDATE machine SET
-                                cpu_model = coalesce(cpu_model, ?),
-                                cpu_cores = coalesce(cpu_cores, ?),
-                                cpu_threads = coalesce(cpu_threads, ?)
-                            WHERE canonical_id = ?
-                            """,
-                            (dmi_model, dmi_cores, dmi_threads, canonical_id),
-                        )
-                        if dmi_threads:
-                            connection.execute(
-                                "DELETE FROM data_issue WHERE kind = 'threads-unknown' "
-                                "AND machine_id = ?",
-                                (canonical_id,),
-                            )
-                    installed = connection.execute(
-                        "SELECT sum(size_bytes) AS total FROM memory_module "
-                        "WHERE machine_id = ? AND size_bytes IS NOT NULL",
-                        (canonical_id,),
-                    ).fetchone()["total"]
-                    if memory_total is None and installed:
-                        connection.execute(
-                            "UPDATE machine SET memory_total_bytes = ?, "
-                            "memory_max_bytes = coalesce(memory_max_bytes, ?) "
-                            "WHERE canonical_id = ?",
-                            (installed, installed, canonical_id),
-                        )
-                        connection.execute(
-                            "DELETE FROM data_issue WHERE kind = 'memory-unknown' "
-                            "AND machine_id = ?",
-                            (canonical_id,),
-                        )
+                slim_dimms += dimms
+                slim_devices += devices
+                progress.advance()
                 if profile.pacing:
-                    import time
-
                     time.sleep(profile.pacing)
+            progress.finish()
+            progress.note(
+                f"read {slim_used} report files: {slim_devices} device groups, "
+                f"{slim_dimms} DIMMs"
+            )
 
-            if profile.relations or profile.ports:
+        if profile.relations or profile.ports:
+            progress.start("machine extras", len(ids))
+            for canonical_id in ids:
                 _per_machine(
                     connection, client, canonical_id, profile, selection_bundle
                 )
-
-            if index % 250 == 0:
-                log(f"  {index}/{len(view_rows)} machines")
+                progress.advance()
+            progress.finish()
 
         counts["reports"] = sum(len(value) for value in reports.values())
         counts["reports_slim"] = slim_used
@@ -928,6 +939,85 @@ def _pull(
         counts["memory_modules"] = slim_dimms
         counts["labresources"] = len(labresources)
         return counts
+
+
+def _apply_slim(
+    connection: sqlite3.Connection,
+    client: C3Client,
+    canonical_id: str,
+    report_id: int,
+    *,
+    bundle_id: int,
+    keep_raw: bool,
+) -> tuple[int, int]:
+    """Read one submitted report and fold its devices and DIMMs in."""
+
+    try:
+        payload = client.fetch_json_slim(report_id)
+    except C3Error as exc:
+        _issue(connection, "report-unavailable", canonical_id, str(exc))
+        return 0, 0
+    if not isinstance(payload, dict):
+        return 0, 0
+
+    if keep_raw:
+        _raw(connection, bundle_id, "report-slim", canonical_id, payload)
+
+    dimms = _dimms_from_payload(
+        connection,
+        canonical_id,
+        payload,
+        bundle_id=bundle_id,
+        source="c3-report",
+    )
+    devices = _write_device_groups(
+        connection,
+        canonical_id,
+        _device_groups(payload.get("devices")),
+        bundle_id=bundle_id,
+        source="c3-report",
+    )
+
+    dmi_model, dmi_cores, dmi_threads = _cpu_from_dmi(payload)
+    if dmi_model or dmi_cores or dmi_threads:
+        connection.execute(
+            """
+            UPDATE machine SET
+                cpu_model = coalesce(cpu_model, ?),
+                cpu_cores = coalesce(cpu_cores, ?),
+                cpu_threads = coalesce(cpu_threads, ?)
+            WHERE canonical_id = ?
+            """,
+            (dmi_model, dmi_cores, dmi_threads, canonical_id),
+        )
+        if dmi_threads:
+            connection.execute(
+                "DELETE FROM data_issue WHERE kind = 'threads-unknown' "
+                "AND machine_id = ?",
+                (canonical_id,),
+            )
+
+    row = connection.execute(
+        "SELECT memory_total_bytes FROM machine WHERE canonical_id = ?",
+        (canonical_id,),
+    ).fetchone()
+    installed = connection.execute(
+        "SELECT sum(size_bytes) AS total FROM memory_module "
+        "WHERE machine_id = ? AND size_bytes IS NOT NULL",
+        (canonical_id,),
+    ).fetchone()["total"]
+    if row is not None and row["memory_total_bytes"] is None and installed:
+        connection.execute(
+            "UPDATE machine SET memory_total_bytes = ?, "
+            "memory_max_bytes = coalesce(memory_max_bytes, ?) "
+            "WHERE canonical_id = ?",
+            (installed, installed, canonical_id),
+        )
+        connection.execute(
+            "DELETE FROM data_issue WHERE kind = 'memory-unknown' AND machine_id = ?",
+            (canonical_id,),
+        )
+    return dimms, devices
 
 
 def _per_machine(
@@ -1060,6 +1150,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="do not retain raw source records (ADR-0008)",
     )
+    parser.add_argument(
+        "--progress",
+        choices=("auto", "plain", "none"),
+        default="auto",
+        help="progress on a terminal, plain timed lines, or silent",
+    )
     args = parser.parse_args(argv)
 
     settings = Settings()
@@ -1089,6 +1185,7 @@ def main(argv: list[str] | None = None) -> int:
             profile,
             ledgers=[*args.device_ledger, *args.link_ledger],
             out=args.out,
+            progress_mode=args.progress,
         )
     except (ConfigError, C3Error, IngestError, SizeError, db.CatalogError) as exc:
         print(f"rackhound build: {exc}", file=sys.stderr)
