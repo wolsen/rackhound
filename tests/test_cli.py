@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from typer.testing import CliRunner
 
@@ -168,7 +168,7 @@ def test_status_reports_build_and_counts(catalog_path):
 
 
 def test_stale_catalog_is_refused(catalog_path):
-    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
     writable = sqlite3.connect(catalog_path)
     writable.execute(
         "UPDATE meta SET value = ? WHERE key = 'build.finished_at'", (old,)

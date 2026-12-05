@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -17,7 +17,7 @@ def _execute(connection: sqlite3.Connection, sql: str, params=()) -> None:
 
 
 def populate(connection: sqlite3.Connection) -> None:
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    now = datetime.now(UTC).replace(microsecond=0).isoformat()
     db.set_meta(connection, "build.finished_at", now)
     db.set_meta(connection, "build.profile", "test")
 

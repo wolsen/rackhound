@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -161,7 +161,7 @@ def test_show_machine(catalog: sqlite3.Connection):
 
 
 def test_staleness_guard(catalog: sqlite3.Connection, catalog_path):
-    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
     writable = sqlite3.connect(catalog_path)
     writable.execute(
         "UPDATE meta SET value = ? WHERE key = 'build.finished_at'", (old,)

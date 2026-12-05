@@ -17,7 +17,7 @@ import sys
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +76,7 @@ _GPU_VENDORS = ("nvidia", "advanced micro devices", "amd", "ati")
 
 
 def utcnow() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 @dataclass
@@ -95,10 +95,7 @@ class Profile:
 def load_profile(path: Path | None) -> Profile:
     if path is None:
         return Profile()
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # pragma: no cover - Python 3.10
-        import tomli as tomllib
+    import tomllib
 
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     profile = Profile(name=str(raw.get("name", path.stem)))
