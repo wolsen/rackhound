@@ -64,6 +64,19 @@ def test_unknown_total_shows_a_count_without_percentage():
     assert "%" not in text
 
 
+def test_step_counter_shows_position_in_the_plan():
+    stream = io.StringIO()
+    progress = Progress(mode="plain", stream=stream, log_interval=0)
+    progress.set_steps(3)
+    progress.start("selecting")
+    progress.finish()
+    progress.start("machines", 1)
+    progress.finish()
+    text = stream.getvalue()
+    assert "[1/3]" in text
+    assert "[2/3]" in text
+
+
 def test_clock():
     assert _clock(65) == "01:05"
     assert _clock(3661) == "1:01:01"

@@ -615,6 +615,13 @@ def run_build(
     started = utcnow()
 
     progress = Progress(mode=progress_mode)
+    steps = 3  # selecting, machines, labresources
+    steps += 1 if profile.reports != "none" else 0
+    steps += 1  # processing
+    steps += 1 if profile.reports == "slim" else 0
+    steps += 1 if (profile.relations or profile.ports) else 0
+    steps += 1 if ledgers else 0
+    progress.set_steps(steps)
     connection = db.connect_build(temporary)
     try:
         connection.execute(
@@ -744,7 +751,11 @@ def _pull(
             "/api/v2/physicalmachinesview/",
             filters,
             max_items=profile.max_machines,
+            on_total=progress.set_total,
         ):
+            # The unit of work is a returned row, not a unique machine: the
+            # server's count includes the duplicate rows the view produces.
+            progress.advance()
             row = ViewRow.model_validate(raw)
             canonical_id = (row.canonical_id or "").strip()
             if not canonical_id:
@@ -755,7 +766,6 @@ def _pull(
                 continue
             seen[canonical_id] = row
             view_rows.append(row)
-            progress.advance()
         progress.finish()
 
         counts["machines"] = len(view_rows)
@@ -893,7 +903,7 @@ def _pull(
             for canonical_id in ids
             if reports.get(canonical_id)
         ]
-        if profile.reports == "slim" and candidates:
+        if profile.reports == "slim":
             budget = profile.max_reports
             total = len(candidates) if budget is None else min(len(candidates), budget)
             progress.start("report files", total)

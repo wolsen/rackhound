@@ -70,14 +70,22 @@ class Progress:
         self.interval = interval
         self.log_interval = log_interval
         self.phase: _Phase | None = None
+        self.steps = 0
+        self.step = 0
         self._last_draw = 0.0
         self._dirty = False
         self.started = time.monotonic()
 
     # -- lifecycle ----------------------------------------------------------
 
+    def set_steps(self, steps: int) -> None:
+        """Declare how many phases the build will run, for a step counter."""
+
+        self.steps = steps
+
     def start(self, name: str, total: int | None = None) -> None:
         self._finish_line()
+        self.step += 1
         self.phase = _Phase(name, total)
         self._draw(force=True)
 
@@ -110,7 +118,8 @@ class Progress:
     def _line(self) -> str:
         assert self.phase is not None
         phase = self.phase
-        parts = [f"{phase.name:<12}"]
+        prefix = f"[{self.step}/{self.steps}] " if self.steps else ""
+        parts = [f"{prefix}{phase.name:<12}"]
         if phase.total:
             fraction = min(1.0, phase.count / phase.total)
             parts.append(f"{phase.count:>6}/{phase.total:<6} {fraction * 100:5.1f}%")

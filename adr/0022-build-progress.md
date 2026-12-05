@@ -18,8 +18,15 @@ The build reports phase, counts, rate and an estimated time to completion.
 
 - Progress goes to **stderr**, so stdout stays usable for data.
 - Phases are explicit: selecting, machines, labresources, reports, processing,
-  report files, machine extras, ledgers. Each has a known total after selection,
-  which is what makes the estimate meaningful.
+  report files, machine extras, ledgers.
+- The selection phase takes its total from the server's `count` as soon as the
+  first page arrives, capped by `--max-machines`. Without that, the longest
+  phase is the one that cannot estimate itself. Later phases use the number of
+  machines selected.
+- The selection counter advances per returned row, not per unique machine,
+  because the server's count includes the duplicate rows the view produces
+  through its joins.
+- A step counter (`[3/7]`) shows where the phase sits in the overall plan.
 - On a terminal the line is redrawn in place. When stderr is not a terminal the
   same line is emitted at a fixed interval, so it survives a build log.
 - `--progress auto|plain|none` selects the behaviour; `auto` picks by TTY.

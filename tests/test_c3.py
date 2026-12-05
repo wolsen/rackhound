@@ -61,6 +61,30 @@ def test_pagination_uses_offset_and_stops_on_short_page():
     assert calls[0]["canonical_id__in"] == "a,b"
 
 
+def test_pagination_reports_the_server_count():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"count": 7, "results": [{"i": 1}]})
+
+    client = make(handler)
+    seen: list[int] = []
+    list(client.paginate(allowlist.VIEW, "/api/v2/", on_total=seen.append))
+    assert seen == [7]
+
+
+def test_reported_total_respects_the_item_cap():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"count": 1000, "results": [{"i": 1}]})
+
+    client = make(handler)
+    seen: list[int] = []
+    list(
+        client.paginate(
+            allowlist.VIEW, "/api/v2/", max_items=50, on_total=seen.append
+        )
+    )
+    assert seen == [50]
+
+
 def test_keyed_results_are_normalised():
     """linked-labresources returns results as an object keyed by canonical_id."""
 

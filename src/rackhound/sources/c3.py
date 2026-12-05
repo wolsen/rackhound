@@ -186,8 +186,14 @@ class C3Client:
         params: Mapping[str, object] | None = None,
         *,
         max_items: int | None = None,
+        on_total: Callable[[int], None] | None = None,
     ) -> Iterator[dict[str, object]]:
-        """Yield rows from a list endpoint using offset pagination only."""
+        """Yield rows from a list endpoint using offset pagination only.
+
+        ``on_total`` receives the server's ``count`` as soon as the first page
+        reports it. That is what lets a caller show a percentage and a
+        meaningful estimate instead of an open-ended counter.
+        """
 
         offset = 0
         seen = 0
@@ -207,6 +213,9 @@ class C3Client:
 
             # `/api/v2/linked-labresources/` returns `results` as an object
             # keyed by canonical_id, not as an array (ADR-0002).
+            if isinstance(total, int) and on_total is not None:
+                on_total(total if max_items is None else min(total, max_items))
+
             if isinstance(rows, dict):
                 keyed = []
                 for key, value in rows.items():

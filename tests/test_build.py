@@ -158,7 +158,7 @@ class FakeClient:
     def check(self) -> None:
         return None
 
-    def paginate(self, endpoint, path, params=None, *, max_items=None):
+    def paginate(self, endpoint, path, params=None, *, max_items=None, on_total=None):
         params = params or {}
         if endpoint == VIEW:
             yield from VIEW_ROWS[: max_items or None]
