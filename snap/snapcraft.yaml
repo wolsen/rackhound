@@ -19,14 +19,12 @@ apps:
     command: bin/rackhound
     environment:
       RACKHOUND_DB_PATH: $SNAP/share/rackhound/catalog.sqlite
-    plugs: []
 
   # stdio only: an MCP client launches it, so it opens no socket.
   rackhound-mcp:
     command: bin/rackhound-mcp
     environment:
       RACKHOUND_DB_PATH: $SNAP/share/rackhound/catalog.sqlite
-    plugs: []
 
   # Shared HTTP service. Opt in with `snap start rackhound.rackhound-mcp-http`
   # after writing $SNAP_COMMON/mcp.tokens with mode 0600.
