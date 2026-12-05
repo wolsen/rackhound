@@ -52,6 +52,7 @@ CSV_COLUMNS = (
     "model",
     "identifier",
     "subsystem_identifier",
+    "pci_slot",
     "serial",
     "firmware",
     "size_bytes",
@@ -265,9 +266,11 @@ def _device_from_mapping(
         INSERT INTO device_instance
             (machine_id, device_model_id, bundle_id, count, size_bytes,
              rotational, serial, firmware, identifier, subsystem_identifier,
-             notes, as_of, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(machine_id, device_model_id, identifier, source) DO UPDATE SET
+             pci_slot, port_index, notes, as_of, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(
+            machine_id, device_model_id, identifier, pci_slot, port_index, source
+        ) DO UPDATE SET
             bundle_id = excluded.bundle_id,
             count = excluded.count,
             size_bytes = excluded.size_bytes,
@@ -289,6 +292,8 @@ def _device_from_mapping(
             _text(mapping.get("firmware") or mapping.get("firmware_version")),
             _text(mapping.get("identifier")) or "",
             _text(mapping.get("subsystem_identifier")),
+            _text(mapping.get("pci_slot")) or "",
+            int(mapping.get("port_index") or -1),
             _text(mapping.get("notes")),
             _text(mapping.get("as_of")),
             source,

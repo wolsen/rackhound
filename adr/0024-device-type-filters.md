@@ -20,7 +20,8 @@ $ rackhound find --nic 4 --nic connectx6=2
 ```
 
 - A **numeric** value is a class count, as before: `--nic 2`, `--gpu 1`.
-  Repeating numeric values takes the largest.
+  Repeating numeric values takes the largest. For NICs the count is physical
+  cards (ADR-0027); `--nic NxM` additionally requires M ports per card.
 - Any **other** value is a model pattern. A pattern may carry a floor,
   `model=N`, meaning at least N units of that model. `--nic 4 --nic
   connectx6=2` therefore reads "four wired NICs, at least two of them

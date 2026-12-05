@@ -118,11 +118,19 @@ $ rackhound find --device bluefield2
 
 A bare `--memory` number means GiB. `--cpu` is an alias for `--threads`.
 
-Counts are PCI network **functions**, not physical cards: a four-port card is
-four devices. The submitted report has no per-NIC link state or speed, and C3
-has no data-plane reachability information at all. Nominal capability is in the
-model string (`ConnectX-6`, `25/10GE`); measured link speed and egress require a
-local scan.
+NIC counts are **physical cards**, derived from the PCI address in the report.
+`--nic NxM` additionally requires at least M ports on each of those cards:
+
+```console
+$ rackhound find --nic 2x2          # 2 cards, 2 ports each
+$ rackhound find --nic 2x4 --nic connectx6
+$ rackhound find --nic 5            # five cards, any port count
+```
+
+A model floor such as `--nic connectx6=2` counts cards of that model, not ports.
+The report has no per-NIC link state or speed, and C3 has no data-plane
+reachability information at all. Nominal capability is in the model string
+(`ConnectX-6`, `25/10GE`); measured link speed and egress require a local scan.
 
 ## Locations
 

@@ -109,9 +109,9 @@ def test_compound_hardware_query(catalog_path):
         "--db",
         str(catalog_path),
         "--nic",
-        "4",
+        "2x2",
         "--nic",
-        "connectx6=2",
+        "connectx6",
         "--format",
         "json",
     )
@@ -119,6 +119,12 @@ def test_compound_hardware_query(catalog_path):
     assert [row["canonical_id"] for row in json.loads(result.output)] == [
         "202410-35902"
     ]
+
+    too_many = invoke(
+        "find", "--db", str(catalog_path), "--nic", "3x2", "--format", "json"
+    )
+    assert too_many.exit_code == 0, too_many.output
+    assert json.loads(too_many.output) == []
 
 
 def test_invalid_model_minimum_is_a_usage_error(catalog_path):

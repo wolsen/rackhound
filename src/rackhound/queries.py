@@ -37,6 +37,7 @@ class FindSpec:
     rotational_gte: int | None = None
     gpu: int | None = None
     nic: int | None = None
+    nic_ports: int | None = None
     nvme_models: tuple[str | tuple[str, int], ...] = ()
     rotational_models: tuple[str | tuple[str, int], ...] = ()
     gpu_models: tuple[str | tuple[str, int], ...] = ()
@@ -66,10 +67,30 @@ WITH dev AS (
                  THEN di.count ELSE 0 END) AS gpu,
         SUM(CASE WHEN dm.category = 'network'
                       AND coalesce(dm.subsystem, '') <> 'wireless'
-                 THEN di.count ELSE 0 END) AS nic
+                 THEN di.count ELSE 0 END) AS nic_ports
     FROM device_instance di
     JOIN device_model dm ON dm.id = di.device_model_id
     GROUP BY di.machine_id
+),
+nic AS (
+    SELECT
+        di.machine_id,
+        CASE
+            WHEN di.pci_slot <> '' THEN di.pci_slot
+            WHEN coalesce(di.serial, '') <> '' THEN 'serial:' || di.serial
+            ELSE 'instance:' || di.id
+        END AS card_key,
+        dm.id AS model_id,
+        dm.search_key AS search_key,
+        SUM(di.count) AS ports
+    FROM device_instance di
+    JOIN device_model dm ON dm.id = di.device_model_id
+    WHERE dm.category = 'network'
+      AND coalesce(dm.subsystem, '') <> 'wireless'
+    GROUP BY di.machine_id, card_key, dm.id
+),
+nic_cards AS (
+    SELECT machine_id, count(*) AS cards FROM nic GROUP BY machine_id
 )
 """
 
@@ -91,9 +112,10 @@ SELECT
     coalesce(d.rotational, 0) AS rotational,
     coalesce(d.ssd, 0) AS ssd,
     coalesce(d.gpu, 0) AS gpu,
-    coalesce(d.nic, 0) AS nic
+    coalesce(nc.cards, 0) AS nic
 FROM machine m
 LEFT JOIN dev d ON d.machine_id = m.canonical_id
+LEFT JOIN nic_cards nc ON nc.machine_id = m.canonical_id
 LEFT JOIN location l ON l.id = m.location_id
 LEFT JOIN (
     SELECT machine_id, max(datacentre) AS datacentre, max(rack) AS rack,
@@ -241,8 +263,14 @@ def build_find(
     if spec.gpu is not None:
         where.append("coalesce(d.gpu, 0) >= ?")
         params.append(spec.gpu)
-    if spec.nic is not None:
-        where.append("coalesce(d.nic, 0) >= ?")
+    if spec.nic_ports is not None:
+        where.append(
+            "(SELECT count(*) FROM nic WHERE nic.machine_id = m.canonical_id "
+            "AND nic.ports >= ?) >= ?"
+        )
+        params.extend([spec.nic_ports, max(1, spec.nic or 1)])
+    elif spec.nic is not None:
+        where.append("coalesce(nc.cards, 0) >= ?")
         params.append(spec.nic)
     _device_patterns(
         where,
@@ -262,12 +290,19 @@ def build_find(
         spec.gpu_models,
         "AND dm_m.subsystem = 'gpu' AND dm_m.category IN ('accelerator', 'video')",
     )
-    _device_patterns(
-        where,
-        params,
-        spec.nic_models,
-        "AND dm_m.category = 'network' AND coalesce(dm_m.subsystem, '') <> 'wireless'",
-    )
+    for entry in spec.nic_models:
+        if isinstance(entry, str):
+            pattern, minimum = entry, 1
+        else:
+            pattern, minimum = entry
+        needle = normalise_pattern(pattern)
+        if not needle:
+            continue
+        where.append(
+            "(SELECT count(*) FROM nic WHERE nic.machine_id = m.canonical_id "
+            "AND nic.search_key LIKE ?) >= ?"
+        )
+        params.extend([f"%{needle}%", max(1, int(minimum))])
     _device_patterns(where, params, spec.device_models, "")
     if spec.host:
         where.append("(m.device_id LIKE ? OR m.label LIKE ?)")
@@ -378,7 +413,7 @@ def show_machine(
             SELECT dm.category, dm.subsystem, dm.bus, dm.media, dm.vendor,
                    dm.model, dm.form_factor, di.count, di.size_bytes,
                    di.rotational, di.serial, di.firmware, di.identifier,
-                   di.subsystem_identifier, di.source
+                   di.subsystem_identifier, di.pci_slot, di.port_index, di.source
             FROM device_instance di
             JOIN device_model dm ON dm.id = di.device_model_id
             WHERE di.machine_id = ?

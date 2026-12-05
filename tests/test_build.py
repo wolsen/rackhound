@@ -131,6 +131,16 @@ SLIM = {
             "bus": "pci",
             "vendor_id": "15b3",
             "product_id": "101b",
+            "path": "/devices/pci0000:00/0000:3b:00.0",
+        },
+        {
+            "category": "NETWORK",
+            "vendor": "Mellanox Technologies",
+            "product": "ConnectX-6",
+            "bus": "pci",
+            "vendor_id": "15b3",
+            "product_id": "101b",
+            "path": "/devices/pci0000:00/0000:3b:00.1",
         },
     ],
     "raw-devices-dmi": [

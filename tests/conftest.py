@@ -273,7 +273,7 @@ def populate(connection: sqlite3.Connection) -> None:
         ("202410-35902", 7, 1, None, None, None, "c3-report"),
         ("202310-00001", 6, 1, None, None, None, "c3-report"),
         ("202310-00001", 8, 1, None, None, None, "c3-report"),
-        ("202410-35902", 9, 1, None, None, None, "c3-report"),
+        ("202410-35902", 9, 2, None, None, None, "c3-report"),
         ("202410-35902", 10, 1, None, None, None, "c3-report"),
         ("202310-00001", 9, 1, None, None, None, "c3-report"),
     ]

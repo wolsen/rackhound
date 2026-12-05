@@ -31,6 +31,7 @@ This directory records notable architecture decisions for this repository.
 | [0023](0023-machine-names.md) | Machine names are recorded as found | Accepted | — |
 | [0024](0024-device-type-filters.md) | Device filters accept a count or a model pattern | Accepted | — |
 | [0025](0025-location-filters.md) | Location filters follow the source's hierarchy | Accepted | — |
+| [0027](0027-nic-card-counts.md) | NIC counts are cards derived from PCI addresses | Accepted | — |
 
 ## Conventions
 

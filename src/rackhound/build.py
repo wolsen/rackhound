@@ -470,6 +470,18 @@ def _device_subsystem(
     return None
 
 
+_PCI_PATH = re.compile(r"/([0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2})\.([0-7])$")
+
+
+def _pci_from_path(path: Any) -> tuple[str, int]:
+    """Return (slot, function) from a sysfs path, or ("", -1)."""
+
+    match = _PCI_PATH.search(str(path or ""))
+    if not match:
+        return "", -1
+    return match.group(1).lower(), int(match.group(2))
+
+
 def _device_identifier(item: dict[str, Any]) -> str:
     """Return a PCI ``vendor:device`` identity, lowercased for stability."""
 
@@ -516,6 +528,7 @@ def _device_groups(payload: dict[str, Any] | list[Any] | None) -> dict[tuple, in
         subsystem = _device_subsystem(raw_category, vendor, model)
         identifier = _device_identifier(item)
         subsystem_identifier = _device_subsystem_identifier(item)
+        pci_slot, port_index = _pci_from_path(item.get("path"))
         key = (
             category,
             subsystem,
@@ -525,6 +538,8 @@ def _device_groups(payload: dict[str, Any] | list[Any] | None) -> dict[tuple, in
             identifier,
             subsystem_identifier,
             bus,
+            pci_slot,
+            port_index,
         )
         grouped[key] = grouped.get(key, 0) + 1
     return grouped
@@ -550,6 +565,8 @@ def _write_device_groups(
         identifier,
         subsystem_identifier,
         bus,
+        pci_slot,
+        port_index,
     ), count in groups.items():
         model_id = upsert_device_model(
             connection,
@@ -564,9 +581,11 @@ def _write_device_groups(
             """
             INSERT INTO device_instance
                 (machine_id, device_model_id, bundle_id, count, identifier,
-                 subsystem_identifier, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(machine_id, device_model_id, identifier, source) DO UPDATE SET
+                 subsystem_identifier, pci_slot, port_index, source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(
+                machine_id, device_model_id, identifier, pci_slot, port_index, source
+            ) DO UPDATE SET
                 count = excluded.count
             """,
             (
@@ -576,6 +595,8 @@ def _write_device_groups(
                 count,
                 identifier or "",
                 subsystem_identifier,
+                pci_slot,
+                port_index,
                 source,
             ),
         )

@@ -77,18 +77,21 @@ def test_nic_model_requirements_are_anded(catalog: sqlite3.Connection):
     assert ids(single) == {"202410-35902", "202310-00001"}
 
 
-def test_model_minimum_within_a_class_count(catalog: sqlite3.Connection):
-    # Four wired NICs in total, at least two of them ConnectX-6.
-    spec = FindSpec(nic=4, nic_models=(("connectx6", 2),))
-    assert ids(run_find(catalog, spec)) == {"202410-35902"}
+def test_nic_cards_and_ports_per_card(catalog: sqlite3.Connection):
+    # Three cards: two 2-port cards and one single-port card.
+    assert ids(run_find(catalog, FindSpec(nic=3))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(nic=2, nic_ports=2))) == {"202410-35902"}
+    # Asking for three 2-port cards cannot be met.
+    assert run_find(catalog, FindSpec(nic=3, nic_ports=2)) == []
 
-    # A floor that the machine cannot meet.
-    too_many = FindSpec(nic=4, nic_models=(("connectx6", 3),))
-    assert run_find(catalog, too_many) == []
 
-    # The second machine has one ConnectX-6, not two.
-    two_of_two = FindSpec(nic=2, nic_models=(("connectx6", 2),))
-    assert ids(run_find(catalog, two_of_two)) == {"202410-35902"}
+def test_model_floor_counts_cards_not_ports(catalog: sqlite3.Connection):
+    # One ConnectX-6 card with two ports is one card, not two.
+    assert ids(run_find(catalog, FindSpec(nic_models=(("connectx6", 1),)))) == {
+        "202410-35902",
+        "202310-00001",
+    }
+    assert run_find(catalog, FindSpec(nic_models=(("connectx6", 2),))) == []
 
 
 def test_gpu_and_storage_model_patterns(catalog: sqlite3.Connection):

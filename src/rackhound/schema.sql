@@ -3,7 +3,7 @@
 -- Written once by `python -m rackhound.build` (see ADR-0019) and opened
 -- read-only at run time. Secrets are never stored here (ADR-0015).
 
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;
 
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
@@ -143,13 +143,17 @@ CREATE TABLE device_instance (
     firmware             TEXT,
     identifier           TEXT,
     subsystem_identifier TEXT,
+    -- PCI address of the function: ports of one card share the slot.
+    pci_slot             TEXT NOT NULL DEFAULT '',
+    port_index           INTEGER NOT NULL DEFAULT -1,
     notes                TEXT,
     as_of                TEXT,
     source               TEXT NOT NULL,
-    UNIQUE (machine_id, device_model_id, identifier, source)
+    UNIQUE (machine_id, device_model_id, identifier, pci_slot, port_index, source)
 );
 CREATE INDEX device_instance_machine_idx ON device_instance(machine_id);
 CREATE INDEX device_instance_model_idx   ON device_instance(device_model_id);
+CREATE INDEX device_instance_slot_idx    ON device_instance(machine_id, pci_slot);
 
 -- Installed DIMM layout, from the report's DMI records (ADR-0012).
 CREATE TABLE memory_module (

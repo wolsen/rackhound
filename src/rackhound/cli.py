@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -61,6 +62,41 @@ def _memory_bytes(value: str | None) -> int | None:
         return None
     text = value.strip()
     return parse_bytes(f"{text}GiB" if text.isdigit() else text)
+
+
+_NIC_PAIR = re.compile(r"^(\d+)[xX](\d+)$")
+
+
+def _nic_args(
+    values: list[str],
+) -> tuple[int | None, int | None, tuple[tuple[str, int], ...]]:
+    """Parse NIC arguments: cards, CARDSxPORTS, or model[=cards]."""
+
+    cards: int | None = None
+    ports: int | None = None
+    patterns: list[tuple[str, int]] = []
+    for value in values:
+        text = value.strip()
+        if not text:
+            continue
+        pair = _NIC_PAIR.match(text)
+        if pair:
+            cards = max(cards or 0, int(pair.group(1)))
+            ports = max(ports or 0, int(pair.group(2)))
+            continue
+        if text.isdigit():
+            cards = max(cards or 0, int(text))
+            continue
+        name, separator, number = text.rpartition("=")
+        if separator:
+            if not name.strip() or not number.isdigit() or int(number) < 1:
+                raise typer.BadParameter(
+                    f"{value!r}: use MODEL=CARDS, for example connectx6=2"
+                )
+            patterns.append((name.strip(), int(number)))
+        else:
+            patterns.append((text, 1))
+    return cards, ports, tuple(patterns)
 
 
 def _count_and_patterns(
@@ -190,7 +226,9 @@ def find(
         [], "--gpu", help="count or model pattern: '1' or 'a100'"
     ),
     nic: list[str] = typer.Option(
-        [], "--nic", help="count or model pattern: '2' or 'connectx7'"
+        [],
+        "--nic",
+        help="cards, CARDSxPORTS, or model: '2', '2x2', 'connectx7'",
     ),
     device: list[str] = typer.Option(
         [], "--device", help="model pattern in any device class"
@@ -233,7 +271,7 @@ def find(
         nvme_count, nvme_models = _count_and_patterns(nvme)
         rotational_count, rotational_models = _count_and_patterns(rotational)
         gpu_count, gpu_models = _count_and_patterns(gpu)
-        nic_count, nic_models = _count_and_patterns(nic)
+        nic_count, nic_ports, nic_models = _nic_args(nic)
         thread_floor = max(
             (value for value in (cpu, threads) if value is not None), default=None
         )
@@ -254,6 +292,7 @@ def find(
             rotational_gte=rotational_count,
             gpu=gpu_count,
             nic=nic_count,
+            nic_ports=nic_ports,
             nvme_models=nvme_models,
             rotational_models=rotational_models,
             gpu_models=gpu_models,

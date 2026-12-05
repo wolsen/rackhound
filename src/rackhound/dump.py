@@ -56,7 +56,7 @@ ENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         SELECT di.machine_id, dm.category, dm.subsystem, dm.bus, dm.media,
                dm.vendor, dm.model, dm.form_factor, di.count, di.size_bytes,
                di.rotational, di.identifier, di.subsystem_identifier,
-               di.source
+               di.pci_slot, di.port_index, di.source
         FROM device_instance di
         JOIN device_model dm ON dm.id = di.device_model_id
         ORDER BY di.machine_id, dm.category, dm.vendor, dm.model, di.identifier
@@ -75,6 +75,8 @@ ENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "rotational",
             "identifier",
             "subsystem_identifier",
+            "pci_slot",
+            "port_index",
             "source",
         ),
     ),
