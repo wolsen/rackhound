@@ -21,7 +21,7 @@ not a performance one.
 
 - The interchange format is one typed JSON object per line:
   `{"record": "device", ...}`, `{"record": "link", ...}`,
-  `{"record": "placement", ...}`, `{"record": "connectivity", ...}`.
+  `{"record": "placement", ...}`.
 - A CSV device ledger is accepted as a flat mode, because that is what the
   existing generator emits. Its header is:
 

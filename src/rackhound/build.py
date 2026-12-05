@@ -745,9 +745,6 @@ def run_build(
                 counts["ledger_placements"] = (
                     counts.get("ledger_placements", 0) + result.placements
                 )
-                counts["ledger_connectivity"] = (
-                    counts.get("ledger_connectivity", 0) + result.connectivity
-                )
                 progress.note(f"ledger {path.name}: {result.rows} rows")
                 progress.advance()
             progress.finish()

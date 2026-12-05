@@ -195,16 +195,6 @@ def find(
     device: list[str] = typer.Option(
         [], "--device", help="model pattern in any device class"
     ),
-    provisioning: bool = typer.Option(
-        False,
-        "--provisioning-port",
-        help="only machines with a recorded switch port (provisioning uplink)",
-    ),
-    reaches: list[str] = typer.Option(
-        [],
-        "--reaches",
-        help="only machines with a passing reachability check for this target",
-    ),
     text: str | None = typer.Option(None, "--text", help="full-text search"),
     host: str | None = typer.Option(
         None, "--host", help="match the device ID or label (substring)"
@@ -269,8 +259,6 @@ def find(
             gpu_models=gpu_models,
             nic_models=nic_models,
             device_models=tuple(value for value in device if value.strip()),
-            provisioning=provisioning,
-            reaches=tuple(reaches),
             text=text,
             host=host,
             link_kind=link_kind,

@@ -93,26 +93,6 @@ def test_hardware_type_query(catalog_path):
     assert [record["canonical_id"] for record in records] == ["202410-35902"]
 
 
-def test_reaches_flag(catalog_path):
-    result = invoke(
-        "find", "--db", str(catalog_path), "--reaches", "internet", "--format", "json"
-    )
-    assert result.exit_code == 0, result.output
-    assert [row["canonical_id"] for row in json.loads(result.output)] == [
-        "202410-35902"
-    ]
-
-
-def test_provisioning_port_flag(catalog_path):
-    result = invoke(
-        "find", "--db", str(catalog_path), "--provisioning-port", "--format", "json"
-    )
-    assert result.exit_code == 0, result.output
-    assert [row["canonical_id"] for row in json.loads(result.output)] == [
-        "202410-35902"
-    ]
-
-
 def test_rack_filter(catalog_path):
     result = invoke(
         "find", "--db", str(catalog_path), "--rack", "R12", "--format", "json"

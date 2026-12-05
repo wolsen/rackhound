@@ -132,31 +132,6 @@ def test_jsonl_link_and_placement(connection, tmp_path: Path):
     assert location["name"] == "R12"
 
 
-def test_jsonl_connectivity_record(connection, tmp_path: Path):
-    catalog, bundle = connection
-    path = tmp_path / "facts.jsonl"
-    path.write_text(
-        json.dumps(
-            {
-                "record": "connectivity",
-                "canonical_id": "M1",
-                "target": "internet",
-                "ok": True,
-                "method": "curl",
-                "latency_ms": 8.5,
-                "as_of": "2026-01-01",
-            }
-        )
-        + "\n"
-    )
-    result = ingest_jsonl(catalog, path, bundle_id=bundle)
-    assert result.connectivity == 1
-    row = catalog.execute("SELECT * FROM connectivity_check").fetchone()
-    assert row["target"] == "internet"
-    assert row["ok"] == 1
-    assert row["latency_ms"] == 8.5
-
-
 def test_jsonl_unknown_kind_is_reported(connection, tmp_path: Path):
     catalog, bundle = connection
     path = tmp_path / "facts.jsonl"

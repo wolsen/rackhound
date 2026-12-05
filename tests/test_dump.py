@@ -20,7 +20,6 @@ def test_dump_entities(catalog: sqlite3.Connection, tmp_path: Path):
     assert written["devices.jsonl"] == 13
     assert written["links.jsonl"] == 1
     assert written["memory_modules.jsonl"] == 1
-    assert written["connectivity.jsonl"] == 3
 
     machines = read(out / "machines.jsonl")
     assert machines[1]["device_id"] == "dl380-01"

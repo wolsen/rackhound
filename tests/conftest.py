@@ -302,21 +302,6 @@ def populate(connection: sqlite3.Connection) -> None:
         """
     )
 
-    checks = [
-        ("202410-35902", "internet", 1, "curl", 12.5),
-        ("202410-35902", "cluster-peers", 1, "ping", 0.4),
-        ("202310-00001", "internet", 0, "curl", None),
-    ]
-    for machine_id, target, ok, method, latency in checks:
-        connection.execute(
-            """
-            INSERT INTO connectivity_check
-                (machine_id, target, ok, method, latency_ms, source)
-            VALUES (?, ?, ?, ?, ?, 'local-scan')
-            """,
-            (machine_id, target, ok, method, latency),
-        )
-
     db.rebuild_fts(connection)
     connection.commit()
 

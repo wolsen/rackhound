@@ -165,24 +165,6 @@ ENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        "connectivity.jsonl",
-        """
-        SELECT machine_id, target, ok, method, latency_ms, detail, as_of, source
-        FROM connectivity_check
-        ORDER BY machine_id, target, as_of
-        """,
-        (
-            "machine_id",
-            "target",
-            "ok",
-            "method",
-            "latency_ms",
-            "detail",
-            "as_of",
-            "source",
-        ),
-    ),
-    (
         "data_issues.jsonl",
         """
         SELECT kind, machine_id, detail, detected_at
