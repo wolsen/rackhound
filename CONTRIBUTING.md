@@ -104,6 +104,30 @@ transport, so they need no port either. If you add a query, add a test with a ma
 and one that should not. If you change the schema, update the fixture and the
 schema version at the same time.
 
+## Continuous integration
+
+Every pull request runs `.github/workflows/ci.yml`:
+
+- ruff, the format check and mypy;
+- the test suite with coverage, printed to the job log and the step summary;
+- a coverage comparison. The base branch is checked out into a worktree, its
+  tests run the same way, and the pull request fails if total coverage falls
+  more than two points below it. A missing baseline (the base branch did not
+  run) is reported and skipped, not failed;
+- a snap build. CI stages the fixture catalog from `tests/conftest.py` with
+  `scripts/ci_catalog.py`, because the real one needs a C3 session that CI must
+  not have.
+
+If the repository has a `SNAPCRAFT_STORE_CREDENTIALS` secret, the revision is
+published to the hidden branch `latest/edge/pr-<number>`. Install it with:
+
+```console
+$ snap install rackhound --channel=latest/edge/pr-123
+```
+
+Without the secret the snap is built but not uploaded, which is the case for
+pull requests from forks.
+
 ## Commits
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/):

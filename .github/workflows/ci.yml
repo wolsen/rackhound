@@ -1,0 +1,91 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests and coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The coverage baseline is the PR's base commit.
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --extra dev
+
+      - name: Lint and type check
+        run: |
+          uv run ruff check src tests
+          uv run ruff format --check src tests
+          uv run mypy src
+
+      - name: Test with coverage
+        run: |
+          uv run pytest --cov=rackhound --cov-report=term-missing \
+            --cov-report=json:coverage-head.json
+
+      - name: Measure the base branch
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
+          cd "$RUNNER_TEMP/base"
+          uv sync --extra dev
+          uv run pytest --cov=rackhound --cov-report=json:coverage-base.json -q || true
+          if [ -f coverage-base.json ]; then
+            cp coverage-base.json "$GITHUB_WORKSPACE/coverage-base.json"
+          fi
+
+      - name: Check coverage did not drop by more than 2 points
+        if: github.event_name == 'pull_request'
+        run: |
+          uv run python .github/scripts/coverage_delta.py \
+            coverage-base.json coverage-head.json --max-drop 2
+
+  snap:
+    name: snap
+    runs-on: ubuntu-24.04
+    needs: test
+    env:
+      HAS_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Stage a fixture catalog
+        run: |
+          uv sync --extra dev
+          uv run python scripts/ci_catalog.py build/catalog.sqlite
+
+      - name: Install snapcraft
+        run: sudo snap install snapcraft --classic
+
+      - name: Build
+        run: snapcraft pack --destructive-mode
+
+      - name: Publish to a hidden branch
+        if: github.event_name == 'pull_request' && env.HAS_STORE_CREDENTIALS == 'true'
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          snapcraft upload \
+            --release="latest/edge/pr-${{ github.event.pull_request.number }}" \
+            rackhound_*.snap

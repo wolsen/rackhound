@@ -34,17 +34,25 @@ is read-only and makes no network requests.
 
 ## Install
 
+On Ubuntu, install the snap. It carries a catalog built when the revision was
+published, so there is nothing to fetch afterwards:
+
 ```console
-$ uv tool install .
+$ sudo snap install rackhound
 ```
 
-The CLI needs a catalog. If you installed the snap, one is already there. If
-you installed from source, build one first (see [Building the
-catalog](#building-the-catalog)) or point `RACKHOUND_DB_PATH` at a catalog you
+From source, install the package and build a catalog once:
+
+```console
+$ uv tool install git+https://github.com/wolsen/rackhound.git
+```
+
+The source install has no catalog. Build one (see [Building the
+catalog](#building-the-catalog)) or point `RACKHOUND_DB_PATH` at one you
 already have.
 
-There is no service, no daemon, and no database server. The whole store is one
-SQLite file, read with Python's standard library.
+Either way there is no service, no daemon, and no database server. The whole
+store is one SQLite file, read with Python's standard library.
 
 ## Quick start
 
@@ -202,11 +210,12 @@ The snap already contains the server and a catalog:
 $ sudo snap install rackhound
 ```
 
-A source install needs both, and a catalog of your own:
+From a checkout, the add-on is the `rackhound.mcp` package in this repository:
 
 ```console
-$ uv tool install rackhound-mcp
-$ uv tool install rackhound
+$ git clone git@github.com:wolsen/rackhound.git
+$ cd rackhound
+$ uv sync --extra dev
 $ export RACKHOUND_DB_PATH=~/.local/share/rackhound/catalog.sqlite
 ```
 
@@ -214,7 +223,7 @@ Check that the server starts before wiring it into anything:
 
 ```console
 $ snap run rackhound.rackhound-mcp --help     # snap
-$ rackhound-mcp --help                        # uv
+$ uv run rackhound-mcp --help                 # checkout
 ```
 
 ### Local, over stdio
@@ -248,8 +257,9 @@ $ opencode mcp list
 }
 ```
 
-For a uv install the command is `["rackhound-mcp"]`, and if the catalog is not
-in the default place add its path:
+For a checkout the command is
+`["uv", "run", "--directory", "/path/to/rackhound", "rackhound-mcp"]`, and if
+the catalog is not in the default place add its path:
 
 ```jsonc
 "environment": { "RACKHOUND_DB_PATH": "/path/to/catalog.sqlite" }
