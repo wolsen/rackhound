@@ -120,18 +120,20 @@ def find(
         [], "--category", "-c", help="server, laptop, ..."
     ),
     arch: list[str] = typer.Option([], "--arch", "-a", help="amd64, arm64, ..."),
-    threads_gte: int | None = typer.Option(None, "--threads-gte"),
-    cores_gte: int | None = typer.Option(None, "--cores-gte"),
-    memory_gte: str | None = typer.Option(
-        None, "--memory-gte", help="64GiB, 512G, bytes"
+    threads: int | None = typer.Option(None, "--threads", help="at least this many"),
+    cores: int | None = typer.Option(None, "--cores", help="at least this many"),
+    memory: str | None = typer.Option(
+        None, "--memory", help="at least this much: 64GiB, 512G"
     ),
     make: str | None = typer.Option(None, "--make"),
     model: str | None = typer.Option(None, "--model"),
     datacentre: list[str] = typer.Option([], "--datacentre", "--dc"),
     location: str | None = typer.Option(None, "--location", help="substring match"),
     media: list[str] = typer.Option([], "--media", help="nvme, ssd, rotational"),
-    nvme_gte: int | None = typer.Option(None, "--nvme-gte"),
-    rotational_gte: int | None = typer.Option(None, "--rotational-gte"),
+    nvme: int | None = typer.Option(None, "--nvme", help="at least this many drives"),
+    rotational: int | None = typer.Option(
+        None, "--rotational", help="at least this many spinning disks"
+    ),
     text: str | None = typer.Option(None, "--text", help="full-text search"),
     link_kind: str | None = typer.Option(None, "--link-kind"),
     limit: int = typer.Option(50, "--limit", "-n"),
@@ -152,7 +154,7 @@ def find(
     if output_format not in OUTPUTS:
         _fail(f"unknown format {output_format!r}; use {', '.join(OUTPUTS)}")
     try:
-        memory_bytes = parse_bytes(memory_gte) if memory_gte else None
+        memory_bytes = parse_bytes(memory) if memory else None
     except SizeError as exc:
         _fail(str(exc))
         return  # pragma: no cover - _fail exits
@@ -167,16 +169,16 @@ def find(
         spec = FindSpec(
             category=tuple(category),
             arch=tuple(arch),
-            threads_gte=threads_gte,
-            cores_gte=cores_gte,
+            threads_gte=threads,
+            cores_gte=cores,
             memory_gte=memory_bytes,
             make=make,
             model=model,
             datacentre=tuple(datacentre),
             location=location,
             media=tuple(media),
-            nvme_gte=nvme_gte,
-            rotational_gte=rotational_gte,
+            nvme_gte=nvme,
+            rotational_gte=rotational,
             text=text,
             link_kind=link_kind,
             limit=limit,

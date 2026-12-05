@@ -26,6 +26,8 @@ This directory records notable architecture decisions for this repository.
 | [0018](0018-commit-provenance.md) | Commit provenance and git identity | Accepted | — |
 | [0019](0019-catalog-built-at-snap-build-time.md) | The catalog is built at snap build time | Accepted | — |
 | [0020](0020-arch-canonicalization.md) | Architecture names are canonicalized on write | Accepted | — |
+| [0021](0021-query-flags-name-facts.md) | Query flags name the fact, not the comparison | Accepted | — |
+| [0022](0022-build-progress.md) | The build reports progress and an estimate | Accepted | — |
 
 ## Conventions
 

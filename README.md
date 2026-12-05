@@ -8,8 +8,8 @@ with the snap. It does not talk to the network at run time: the catalog is
 built when the snap is built (see `adr/0019-catalog-built-at-snap-build-time.md`).
 
 ```console
-$ rackhound find --category server --threads-gte 32 --memory-gte 64GiB \
-      --media nvme --nvme-gte 2 --datacentre TOR3
+$ rackhound find --category server --threads 32 --memory 64GiB \
+      --media nvme --nvme 2 --datacentre TOR3
 $ rackhound show 202410-35902
 $ rackhound status
 $ rackhound dump --out ~/.cache/rackhound/dump

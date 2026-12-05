@@ -39,5 +39,5 @@ known to honour, and validate before the request.
 - The client carries a small amount of server knowledge that must be
   maintained. That is deliberate: the knowledge already exists, it is just
   currently implicit in the server code.
-- Units are part of the user interface (`--memory-gte 64GiB`), and the
+- Units are part of the user interface (`--memory 64GiB`), and the
   conversion is tested: `64GiB`, `64 GiB`, `64G`, `68719476736`.
