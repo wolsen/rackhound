@@ -84,10 +84,11 @@ class Progress:
         self.steps = steps
 
     def start(self, name: str, total: int | None = None) -> None:
+        # Do not draw yet: a line at zero is noise, and it makes the phase look
+        # like work when the first request has not even returned.
         self._finish_line()
         self.step += 1
         self.phase = _Phase(name, total)
-        self._draw(force=True)
 
     def advance(self, amount: int = 1) -> None:
         if self.phase is None:

@@ -808,7 +808,6 @@ def _pull(
     ) as client:
         progress.start("Discovering machines")
         client.check()
-        progress.note("authenticated to the source")
 
         view_rows: list[ViewRow] = []
         seen: dict[str, ViewRow] = {}

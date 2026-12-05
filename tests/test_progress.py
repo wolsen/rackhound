@@ -27,6 +27,16 @@ def test_tty_redraws_in_place_and_finishes_the_line():
     assert text.endswith("\n")
 
 
+def test_start_alone_prints_nothing():
+    for mode in ("auto", "plain"):
+        stream = TtyStream() if mode == "auto" else io.StringIO()
+        progress = Progress(mode=mode, stream=stream, interval=0, log_interval=0)
+        progress.start("Discovering machines", 10)
+        assert stream.getvalue() == ""
+        progress.finish()
+        assert "Discovering machines" in stream.getvalue()
+
+
 def test_plain_mode_emits_lines():
     stream = io.StringIO()
     progress = Progress(mode="plain", stream=stream, log_interval=0)
