@@ -57,7 +57,9 @@ $ rackhound show 202410-35902
 `status` tells you how old the catalog is and whether it found any problems in
 the data. `find` lists matching machines. `show` prints a summary of one
 machine: what it is, where it lives, and which NICs, disks, GPUs and memory it
-has, grouped by model rather than listed device by device.
+has, grouped by model rather than listed device by device. Show it by canonical
+ID or by name: `rackhound show 202311-32290` and `rackhound show hidon` print
+the same machine.
 
 Both commands print text by default and take `--format json`, `jsonl` or (for
 `find`) `csv` when you want the full record. Every format reports the catalog's
@@ -218,7 +220,7 @@ the source.
 | Command | What it does |
 | --- | --- |
 | `find` | Filter machines by hardware, location and text |
-| `show` | Print everything known about one machine |
+| `show` | Show one machine, by canonical ID or name |
 | `status` | Catalog age, build metadata, counts and data issues |
 | `dump` | Write a stably ordered JSONL tree for text tools |
 | `sql` | Run one read-only SQL query |

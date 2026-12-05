@@ -127,12 +127,15 @@ def build_server(settings: McpSettings) -> MCPServer:
             connection.close()
 
     @server.tool(annotations=READ_ONLY)
-    def machine_detail(canonical_id: str) -> dict[str, Any]:
-        """Everything known about one machine: placement, devices, DIMMs, links."""
+    def machine_detail(identifier: str) -> dict[str, Any]:
+        """One machine's placement, devices, DIMMs and links.
+
+        identifier is a canonical ID or a machine name such as "hidon".
+        """
 
         connection = _connect(settings)
         try:
-            return tools.machine_detail(connection, canonical_id)
+            return tools.machine_detail(connection, identifier)
         finally:
             connection.close()
 
@@ -203,7 +206,7 @@ def build_server(settings: McpSettings) -> MCPServer:
             "Use min_memory_gib for memory, min_threads for CPU threads, "
             "nic_cards with nic_ports_per_card for cards of ports, and\n"
             "datacenter or location for place. If you need one machine's "
-            "details, call machine_detail with its canonical_id.\n"
+            "details, call machine_detail with its canonical ID or name.\n"
             "Report the catalog age with the answer, and say which filters "
             "returned nothing rather than guessing."
         )

@@ -267,3 +267,26 @@ def test_find_still_accepts_the_old_table_name(catalog_path):
     result = invoke("find", "--db", str(catalog_path), "--format", "table")
     assert result.exit_code == 0, result.output
     assert "machine" in result.output
+
+
+def test_show_accepts_a_machine_name(catalog_path):
+    by_name = invoke("show", "devastator", "--db", str(catalog_path))
+    by_id = invoke("show", "202410-35902", "--db", str(catalog_path))
+    assert by_name.exit_code == 0, by_name.output
+    assert by_name.output == by_id.output
+
+
+def test_show_explains_an_ambiguous_name(catalog_path):
+    writable = sqlite3.connect(catalog_path)
+    writable.execute(
+        "UPDATE machine SET device_id = 'devastator' "
+        "WHERE canonical_id = '202310-00001'"
+    )
+    writable.commit()
+    writable.close()
+
+    result = invoke("show", "devastator", "--db", str(catalog_path))
+    assert result.exit_code != 0
+    assert "matches 2 machines" in result.output
+    assert "202410-35902" in result.output
+    assert "202310-00001" in result.output

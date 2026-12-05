@@ -85,3 +85,10 @@ def test_run_sql_rejects_writes(catalog: sqlite3.Connection):
             tools.run_sql(catalog, "DELETE FROM machine")
         with pytest.raises(ValueError):
             tools.run_sql(catalog, "SELECT 1; SELECT 2")
+
+
+def test_machine_detail_accepts_a_name(catalog: sqlite3.Connection):
+    result = tools.machine_detail(catalog, "devastator")
+    assert result["found"] is True
+    assert result["canonical_id"] == "202410-35902"
+    assert result["machine"]["canonical_id"] == "202410-35902"

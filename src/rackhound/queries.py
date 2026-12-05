@@ -348,6 +348,49 @@ def counts(connection: sqlite3.Connection) -> dict[str, int]:
     return result
 
 
+@dataclass(frozen=True)
+class MachineMatch:
+    canonical_id: str
+    device_id: str | None
+    label: str | None
+
+
+def resolve_machine(
+    connection: sqlite3.Connection, identifier: str
+) -> tuple[MachineMatch | None, tuple[MachineMatch, ...]]:
+    """Resolve a canonical ID, device ID or label to a machine.
+
+    Returns the match and, when a name is shared, an empty match with every
+    candidate so the caller can list them. A canonical ID wins outright; names
+    are recorded as found (ADR-0023) and are not guaranteed unique.
+    """
+
+    def as_match(row: sqlite3.Row) -> MachineMatch:
+        return MachineMatch(
+            canonical_id=row["canonical_id"],
+            device_id=row["device_id"],
+            label=row["label"],
+        )
+
+    row = connection.execute(
+        "SELECT canonical_id, device_id, label FROM machine WHERE canonical_id = ?",
+        (identifier,),
+    ).fetchone()
+    if row is not None:
+        return as_match(row), ()
+
+    rows = connection.execute(
+        "SELECT canonical_id, device_id, label FROM machine "
+        "WHERE lower(device_id) = lower(?) OR lower(label) = lower(?) "
+        "ORDER BY canonical_id",
+        (identifier, identifier),
+    ).fetchall()
+    matches = tuple(as_match(candidate) for candidate in rows)
+    if len(matches) == 1:
+        return matches[0], ()
+    return None, matches
+
+
 def show_machine(
     connection: sqlite3.Connection, canonical_id: str
 ) -> dict[str, Any] | None:

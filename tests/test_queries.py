@@ -5,8 +5,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
+from rackhound import db
 from rackhound.provenance import catalog_age_days
-from rackhound.queries import FindSpec, run_find, show_machine
+from rackhound.queries import FindSpec, resolve_machine, run_find, show_machine
 
 
 def ids(rows) -> set[str]:
@@ -161,3 +162,55 @@ def test_catalog_age_is_reported(catalog: sqlite3.Connection, catalog_path):
     writable.commit()
     writable.close()
     assert catalog_age_days(catalog) > 29
+
+
+def test_resolve_machine_by_device_id(catalog: sqlite3.Connection):
+    match, candidates = resolve_machine(catalog, "devastator")
+    assert match is not None
+    assert match.canonical_id == "202410-35902"
+    assert candidates == ()
+
+
+def test_resolve_machine_by_name_is_case_insensitive(catalog: sqlite3.Connection):
+    match, _ = resolve_machine(catalog, "DeVaStAtOr")
+    assert match is not None
+    assert match.canonical_id == "202410-35902"
+
+
+def test_resolve_machine_by_label(catalog: sqlite3.Connection):
+    match, _ = resolve_machine(catalog, "HPE ProLiant DL380")
+    assert match is not None
+    assert match.canonical_id == "202310-00001"
+
+
+def test_resolve_machine_prefers_the_canonical_id(catalog: sqlite3.Connection):
+    match, _ = resolve_machine(catalog, "202310-00001")
+    assert match is not None
+    assert match.canonical_id == "202310-00001"
+
+
+def test_resolve_machine_reports_ambiguity(catalog_path):
+    writable = sqlite3.connect(catalog_path)
+    writable.execute(
+        "UPDATE machine SET device_id = 'devastator' "
+        "WHERE canonical_id = '202310-00001'"
+    )
+    writable.commit()
+    writable.close()
+
+    connection = db.connect_catalog(catalog_path)
+    try:
+        match, candidates = resolve_machine(connection, "devastator")
+    finally:
+        connection.close()
+    assert match is None
+    assert {candidate.canonical_id for candidate in candidates} == {
+        "202410-35902",
+        "202310-00001",
+    }
+
+
+def test_resolve_machine_misses(catalog: sqlite3.Connection):
+    match, candidates = resolve_machine(catalog, "no-such-machine")
+    assert match is None
+    assert candidates == ()

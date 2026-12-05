@@ -14,7 +14,13 @@ from rackhound import export
 from rackhound.locations import location_path
 from rackhound.mcp.caps import current as current_capabilities
 from rackhound.provenance import provenance
-from rackhound.queries import FindSpec, counts, run_find, show_machine
+from rackhound.queries import (
+    FindSpec,
+    counts,
+    resolve_machine,
+    run_find,
+    show_machine,
+)
 
 _READ_ONLY_STATEMENTS = {"select", "with", "pragma", "explain"}
 
@@ -88,16 +94,24 @@ def find_machines(
     return result
 
 
-def machine_detail(connection: sqlite3.Connection, canonical_id: str) -> dict[str, Any]:
-    """Everything known about one machine, without serial numbers."""
+def machine_detail(connection: sqlite3.Connection, identifier: str) -> dict[str, Any]:
+    """Everything known about one machine, by canonical ID or name."""
 
     result: dict[str, Any] = provenance(connection)
-    record = show_machine(connection, canonical_id)
-    if record is None:
+    match, candidates = resolve_machine(connection, identifier)
+    if match is None:
         result["found"] = False
-        result["canonical_id"] = canonical_id
+        result["canonical_id"] = identifier
+        if candidates:
+            result["candidates"] = [candidate.canonical_id for candidate in candidates]
+        return result
+    record = show_machine(connection, match.canonical_id)
+    if record is None:  # pragma: no cover - the row exists if it resolved
+        result["found"] = False
+        result["canonical_id"] = identifier
         return result
     result["found"] = True
+    result["canonical_id"] = match.canonical_id
     result["machine"] = export.scrub_machine(record)
     return result
 

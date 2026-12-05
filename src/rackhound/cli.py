@@ -19,7 +19,14 @@ from rackhound import __version__, db
 from rackhound.config import ConfigError, Settings
 from rackhound.dump import dump_all
 from rackhound.provenance import provenance
-from rackhound.queries import FindSpec, counts, run_find, show_machine
+from rackhound.queries import (
+    FindSpec,
+    MachineMatch,
+    counts,
+    resolve_machine,
+    run_find,
+    show_machine,
+)
 from rackhound.render import render_machine
 from rackhound.units import SizeError, format_bytes, parse_bytes
 
@@ -329,25 +336,39 @@ def find(
     _render(rows, output_format, meta)
 
 
+def _ambiguous(identifier: str, candidates: tuple[MachineMatch, ...]) -> str:
+    lines = [
+        f"  {match.canonical_id}  {match.device_id or match.label or ''}".rstrip()
+        for match in candidates
+    ]
+    return f"{identifier!r} matches {len(candidates)} machines:\n" + "\n".join(lines)
+
+
 @app.command()
 def show(
-    canonical_id: str = typer.Argument(..., help="machine canonical ID"),
+    identifier: str = typer.Argument(..., help="canonical ID or machine name"),
     output_format: str = typer.Option(
         "text", "--format", "-f", help="text, json, jsonl"
     ),
     database: Path | None = typer.Option(None, "--db"),
 ) -> None:
-    """Show one machine, summarised by default."""
+    """Show one machine, by canonical ID or name."""
 
     connection, _ = _open(database)
     try:
-        record = show_machine(connection, canonical_id)
+        match, candidates = resolve_machine(connection, identifier)
+        if match is None:
+            if candidates:
+                _fail(_ambiguous(identifier, candidates))
+            _fail(f"no machine {identifier!r} in the catalog")
+            return  # pragma: no cover
+        record = show_machine(connection, match.canonical_id)
         meta = provenance(connection)
     finally:
         connection.close()
 
     if record is None:
-        _fail(f"no machine {canonical_id!r} in the catalog")
+        _fail(f"no machine {identifier!r} in the catalog")
         return  # pragma: no cover
 
     if output_format not in ("text", "json", "jsonl"):
