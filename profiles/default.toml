@@ -7,7 +7,7 @@ name = "default"
 category = "server"
 arch_name__in = ["x86_64", "arm64"]
 cpu_thread_count_gte = "16"
-memory_gte = "64GiB"
+memory_gte = "32GiB"
 
 [selection]
 # Optional ceiling, so a mistaken filter cannot pull an entire datacentre.
