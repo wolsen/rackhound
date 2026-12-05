@@ -1,0 +1,115 @@
+"""Structured filters build correct SQL over the fixture catalog."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from rackhound.queries import (
+    FindSpec,
+    StaleCatalog,
+    catalog_age_days,
+    ensure_fresh,
+    run_find,
+    show_machine,
+)
+
+
+def ids(rows) -> set[str]:
+    return {row["canonical_id"] for row in rows}
+
+
+def test_threads_and_memory(catalog: sqlite3.Connection):
+    rows = run_find(catalog, FindSpec(threads_gte=32, memory_gte=64 * 1024**3))
+    assert ids(rows) == {"202410-35902", "202310-00001"}
+
+
+def test_arch_alias_matches_both_spellings(catalog: sqlite3.Connection):
+    rows = run_find(catalog, FindSpec(arch=("x86_64",)))
+    assert ids(rows) == {"202410-35902", "202310-00001", "202001-99999"}
+
+
+def test_arch_arm(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(arch=("arm64",)))) == {"202310-00002"}
+
+
+def test_media_nvme(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(media=("nvme",)))) == {"202410-35902"}
+
+
+def test_media_ssd_is_not_nvme(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(media=("ssd",)))) == {"202310-00002"}
+
+
+def test_usb_is_not_storage(catalog: sqlite3.Connection):
+    rows = run_find(catalog, FindSpec(category=("server",)))
+    for row in rows:
+        if row["canonical_id"] == "202410-35902":
+            assert row["nvme"] == 2
+            assert row["ssd"] == 0
+
+
+def test_nvme_count_threshold(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(nvme_gte=2))) == {"202410-35902"}
+    assert run_find(catalog, FindSpec(nvme_gte=3)) == []
+
+
+def test_datacentre(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(datacentre=("TOR3",)))) == {"202410-35902"}
+
+
+def test_text_search(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(text="PM9A3"))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(text="Dell"))) == {
+        "202410-35902",
+        "202001-99999",
+    }
+
+
+def test_unknown_memory_does_not_match(catalog: sqlite3.Connection):
+    rows = run_find(catalog, FindSpec(memory_gte=1))
+    assert "202310-00002" not in ids(rows)
+
+
+def test_link_kind(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(link_kind="hosts"))) == {"202410-35902"}
+
+
+def test_order_and_limit(catalog: sqlite3.Connection):
+    rows = run_find(catalog, FindSpec(limit=2))
+    assert [row["canonical_id"] for row in rows] == [
+        "202410-35902",
+        "202310-00001",
+    ]
+
+
+def test_sql_escape_hatch(catalog: sqlite3.Connection):
+    rows = run_find(
+        catalog, FindSpec(sql="SELECT canonical_id FROM machine ORDER BY canonical_id")
+    )
+    assert next(row["canonical_id"] for row in rows) == "202001-99999"
+
+
+def test_show_machine(catalog: sqlite3.Connection):
+    record = show_machine(catalog, "202410-35902")
+    assert record is not None
+    assert record["memory_total_bytes"] == 137438953472
+    assert record["location_path"] == "TOR3 / R12"
+    assert len(record["devices"]) == 3
+    assert record["links"][0]["related_machine_id"] == "202310-00001"
+
+
+def test_staleness_guard(catalog: sqlite3.Connection, catalog_path):
+    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    writable = sqlite3.connect(catalog_path)
+    writable.execute(
+        "UPDATE meta SET value = ? WHERE key = 'build.finished_at'", (old,)
+    )
+    writable.commit()
+    writable.close()
+    assert catalog_age_days(catalog) > 29
+    with pytest.raises(StaleCatalog):
+        ensure_fresh(catalog, days=7, allow_stale=False)
+    ensure_fresh(catalog, days=7, allow_stale=True)
