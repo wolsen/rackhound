@@ -1,20 +1,35 @@
 # rackhound
 
-Offline catalog and query tool for datacentre machines.
+Find the machine you need without clicking through an inventory site.
 
-`rackhound` answers questions like *"which servers in TOR3 have at least 64 GiB of
-memory, 32 CPU threads and two NVMe drives?"* from a SQLite catalog that ships
-with the snap. It does not talk to the network at run time: the catalog is
-built when the snap is built (see `adr/0019-catalog-built-at-snap-build-time.md`).
+rackhound keeps a local copy of a datacentre's hardware inventory in a SQLite
+file. You can ask it questions offline, as often as you like, and get an answer
+in milliseconds.
 
 ```console
-$ rackhound find --category server --threads 32 --memory 64GiB \
-      --media nvme --nvme 2 --nic 2 --gpu 1 --datacentre TOR3
-$ rackhound find --cpu 32 --memory 64 --nic connectx7 --nic bluefield2
-$ rackhound show 202410-35902
-$ rackhound status
-$ rackhound dump --out ~/.cache/rackhound/dump
+$ rackhound find --cpu 32 --memory 64 --nic 2x2
 ```
+
+That asks for a server with 32 CPU threads, at least 64 GiB of RAM, and two
+network cards with two ports each. Add `--nic connectx7` and it narrows to
+machines carrying that card.
+
+The catalog is built when the snap is built, using data from Canonical's
+certification site (C3) plus any hardware scans you supply. The installed tool
+is read-only and makes no network requests.
+
+## Contents
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Searching](#searching)
+- [What the catalog knows](#what-the-catalog-knows)
+- [Building the catalog](#building-the-catalog)
+- [Keeping data private](#keeping-data-private)
+- [Commands](#commands)
+- [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Install
 
@@ -22,177 +37,177 @@ $ rackhound dump --out ~/.cache/rackhound/dump
 $ uv tool install .
 ```
 
-The runtime needs no service, no daemon and no database server: the catalog is a
-single SQLite file read with Python's stdlib `sqlite3`.
+The CLI needs a catalog. If you installed the snap, one is already there. If
+you installed from source, build one first (see [Building the
+catalog](#building-the-catalog)) or point `RACKHOUND_DB_PATH` at a catalog you
+already have.
+
+There is no service, no daemon, and no database server. The whole store is one
+SQLite file, read with Python's standard library.
+
+## Quick start
+
+```console
+$ rackhound status
+$ rackhound find --category server --threads 32 --memory 64GiB
+$ rackhound show 202410-35902
+```
+
+`status` tells you how old the catalog is and whether it found any problems in
+the data. `find` lists matching machines. `show` dumps everything known about
+one machine: placement, devices, DIMMs, links, ports.
+
+## Searching
+
+Filters are minimums, and you can combine as many as you need.
+
+```console
+$ rackhound find --category server --arch amd64 --cpu 32 --memory 64
+$ rackhound find --datacentre TEL-L10 --rack R12
+$ rackhound find --text "PowerEdge R760"
+```
+
+Device flags accept a count, a model pattern, or both:
+
+```console
+$ rackhound find --nic 2                       # at least two network cards
+$ rackhound find --nic connectx7               # some card matching connectx7
+$ rackhound find --nic 4 --nic connectx6=2     # 4 cards, 2 of them ConnectX-6
+$ rackhound find --gpu a100 --nvme pm9a3
+```
+
+NIC counts are physical cards, not PCI functions. `NxM` means N cards with at
+least M ports each:
+
+```console
+$ rackhound find --nic 2x2      # two cards, two ports per card
+$ rackhound find --nic 2x4      # two cards, four ports per card
+```
+
+Patterns ignore case and punctuation, so `connectx7`, `ConnectX-7` and
+`connect-x-7` all match. Repeated patterns are ANDed: every one has to be
+present, though not necessarily on the same card.
+
+Two small conveniences: `--cpu` is an alias for `--threads`, and a bare
+`--memory` number means GiB.
+
+Use `--format json` (or `jsonl`, `csv`) when feeding another tool.
+
+## What the catalog knows
+
+| Class | Where it comes from |
+| --- | --- |
+| CPU model, cores, threads | Submitted test reports |
+| Memory total, DIMM layout | Reports and DMI records |
+| Storage, RAID, USB devices | Full reports, plus your scan ledger |
+| Network cards and GPUs | Reports, plus your scan ledger |
+| Datacentre, frame, shelf | C3 lab resources |
+| Rack and unit position | Placement ledger |
+| Relationships | C3 relations and your own links |
+| Hostnames | Best effort, see below |
+
+Some honest limits:
+
+- **Storage media is your data.** C3 reports disks as SCSI, without saying
+  whether a drive is NVMe or spinning. That classification only exists in a
+  local scan ledger.
+- **No link state or egress.** A NIC record tells you the card exists and how
+  many ports it has. It does not say whether a cable is plugged in, what speed
+  it negotiated, or whether the machine can reach anything.
+- **Rack is usually missing.** C3 exposes a datacentre and a frame/shelf/
+  partition triple. Racks and unit positions come from your placement ledger;
+  until then, `--rack` has nothing to match.
+- **Hostnames are unreliable.** `device_id` is Testflinger's identifier,
+  sometimes a hostname and sometimes just the canonical ID. `--host` searches
+  it and the configuration label, and the catalog never invents a name.
+
+These gaps are deliberate. A filter that guessed would be worse than one that
+returns nothing.
 
 ## Building the catalog
 
-The catalog is generated at snap build time, not by the installed CLI:
+Builds run on a machine with access to C3, not on the machine running the
+queries. The entry point is separate from the installed CLI on purpose.
 
 ```console
-$ RACKHOUND_SESSION_ID=... python -m rackhound.build \
-      --profile profiles/default.toml \
-      --device-ledger devices.csv \
-      --out ~/.local/share/rackhound/catalog.sqlite
+$ export RACKHOUND_SESSION_ID="<the sessionid cookie from C3>"
+$ python -m rackhound.build \
+    --profile profiles/default.toml \
+    --device-ledger devices.csv \
+    --out ~/.local/share/rackhound/catalog.sqlite
 ```
 
-`scripts/build_catalog.py` is the entry point used by the snap build. It accepts
-the same arguments and writes the catalog into the snap's data directory. See
-`adr/0019-catalog-built-at-snap-build-time.md`.
+The session ID is a live login, so treat it like one. It is read from the
+environment or a `0600` file and never written to the catalog.
 
-Builds cache source responses in `~/.cache/rackhound/http` for 24 hours
-(`--cache-ttl` is in minutes), so iterating does not re-fetch the same pages. `--refresh` revalidates, `--no-cache`
-disables it, and a release build should start cold.
+A build moves through a few phases: discovering machines, reading their
+details, locating them, collecting device information from report summaries,
+then optionally downloading each full report for disks, DIMMs and thread
+counts. `--reports summary` is usually enough; `--reports full` is the only way
+to get CPU thread counts. `--reports none` skips report data entirely.
 
-The session cookie is a **live login** and is only used during the build. It is
-read from `RACKHOUND_SESSION_ID` or a `0600` file, is never written to the
-catalog, and is never printed. See `adr/0001-session-cookie-authentication.md`.
+Responses are cached for 24 hours under `~/.cache/rackhound/http`, so a rebuild
+does not re-fetch everything. `--cache-ttl` is in minutes, `--refresh`
+revalidates, and `--no-cache` turns the cache off.
 
-## Build phases
+For the snap, `scripts/build_catalog.py` runs the same build and writes the
+catalog into the snap's data directory.
 
-The build reports what it is doing in terms of the job, not the endpoint:
+## Keeping data private
 
-| Phase | What it is doing | Cost |
-| --- | --- | --- |
-| Discovering machines | Selecting machines that match the profile | Paginated |
-| Reading machine details | Inventory: label, location, architecture, status | One call per 100 machines |
-| Locating machines | Rack, frame, shelf, PDU and switch placement | One call per 100 machines |
-| Collecting device information | Device summaries, memory and CPU from submitted test runs | One call per 100 machines |
-| Building the catalog | Deriving rows, deduplicating, canonicalizing names | Local |
-| Collecting detailed device data | Per-machine report contents: disks, DIMMs, GPUs, threads | One request per machine |
-| Reading relationships and ports | Opt-in extras (`relations`, `ports`) | One request per machine each |
-| Importing local ledgers | Your own device, link and placement files | Local |
+The catalog is a map of a datacentre: machine serials, rack positions, and what
+is inside each box. It is created `0600` and should stay that way.
 
-### What device information is collected
+- No machine secrets are stored. In particular, `secure_id` is never written to
+  the catalog or to a dump.
+- `rackhound dump` writes a human-readable copy for `rg`, `jq` and `git diff`,
+  with an explicit column allow-list. Raw source records are never exported.
+- The response cache holds the same kind of material as the catalog and is kept
+  private for the same reason.
+- Do not commit catalogs, dumps or caches. They are in `.gitignore`, but the
+  rule matters more than the file.
 
-| Class | Source | Notes |
-| --- | --- | --- |
-| Storage (`storage`) | Full reports | `DISK` entries; capacity and media still come from your ledger |
-| RAID (`raid`) | Full reports | Container class, never counted as a drive |
-| USB (`usb`) | Full reports | Excluded from storage censuses |
-| Network (`network`) | Both | Vendor, model, PCI IDs; `wireless` is a subsystem |
-| GPUs and accelerators | Both | `PROCESSING ACCELERATOR` and discrete `VIDEO` devices |
-| Display controllers | Both | BMC video is `video`/`display`, not a GPU |
-| Audio, board | Summary | Vendor and model |
-| DIMMs, CPU cores/threads | Full reports | Per-slot layout and per-socket counts |
+## Commands
 
-### Machine names
-
-There is no reliable hostname field. What exists is:
-
-- `device_id` — Testflinger's device identifier, historically migrated from the
-  lab resource's hostname. On some machines it is a real hostname
-  (`devastator`); on others it is just the canonical ID or empty.
-- `canonical_label` — a label for the hardware *configuration*, not a hostname.
-
-Both are stored as found and shown by `find` and `show`. `--host` matches
-either one as a substring, and full-text search includes them. A local ledger
-may supply `device_id` for machines C3 does not name. The catalog never
-invents a hostname by guessing from other fields.
-
-Disks, RAID members and USB are only in the full report. A summary gives
-vendor, model and identifier; a full report adds bus, interface and PCI IDs,
-and for GPUs and NICs it lets `--gpu` and `--nic` count them.
-
-`--reports` controls the last two C3 steps:
-
-- `none` — no report data. Memory and thread counts stay unknown, so
-  `--memory` and `--threads` match nothing.
-- `summary` — memory and CPU per machine. Cheap; enough for `--memory`.
-- `full` — additionally one download per machine, which is the only source of
-  CPU thread counts, DIMM layout, and the disk/RAID/USB device list. Required
-  for `--threads`.
-
-Disks still cannot be classified as NVMe or rotational from the report: C3
-records them as SCSI devices with no media flag. That classification comes from
-your local device ledger.
-
-## Querying
-
-Device flags take a class count, a model pattern, or a pattern with a floor
-(`model=N`). Numbers are minimums; text is a case- and punctuation-insensitive
-match on vendor and model. Repeated patterns are ANDed, so each must be present:
-
-```console
-$ rackhound find --cpu 32 --memory 64 --nic connectx7 --nic bluefield2
-$ rackhound find --nic 4 --nic connectx6=2     # 4 NICs, 2 of them ConnectX-6
-$ rackhound find --gpu a100 --nvme pm9a3
-$ rackhound find --device bluefield2
-```
-
-A bare `--memory` number means GiB. `--cpu` is an alias for `--threads`.
-
-NIC counts are **physical cards**, derived from the PCI address in the report.
-`--nic NxM` additionally requires at least M ports on each of those cards:
-
-```console
-$ rackhound find --nic 2x2          # 2 cards, 2 ports each
-$ rackhound find --nic 2x4 --nic connectx6
-$ rackhound find --nic 5            # five cards, any port count
-```
-
-A model floor such as `--nic connectx6=2` counts cards of that model, not ports.
-The report has no per-NIC link state or speed, and C3 has no data-plane
-reachability information at all. Nominal capability is in the model string
-(`ConnectX-6`, `25/10GE`); measured link speed and egress require a local scan.
-
-## Locations
-
-```console
-$ rackhound find --datacentre TEL-L10
-$ rackhound find --rack R12
-$ rackhound find --location F12
-```
-
-`--datacentre` uses the lab resource's datacentre (or a location subtree);
-`--location` is a substring match over datacentre, rack, frame, shelf, slot and
-the machine's own location name.
-
-C3 does **not** expose a rack through its API. It provides a datacentre and a
-`frame`/`shelf`/`partition` triple, so on a C3-only catalog `--rack` returns
-nothing and a frame is found with `--location F12`. Rack rows appear as soon as
-a local placement ledger supplies them.
-
-
-The runtime CLI is read-only and has one HTTP verb removed from the codebase
-entirely: there is no sync command (ADR-0004).
-
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `find` | Filter machines by category, architecture, CPU, memory, device models, location, text |
-| `show` | Everything known about one machine, top to bottom |
-| `status` | Catalog age, build metadata, counts and data-quality findings |
-| `dump` | Write a stably ordered JSONL dump for `rg`, `jq`, `git diff` |
-| `sql` | Read-only SQL escape hatch |
-| `browse` | Serve the catalog read-only with Datasette, when installed |
+| `find` | Filter machines by hardware, location and text |
+| `show` | Print everything known about one machine |
+| `status` | Catalog age, build metadata, counts and data issues |
+| `dump` | Write a stably ordered JSONL tree for text tools |
+| `sql` | Run one read-only SQL query |
+| `browse` | Serve the catalog with Datasette, if installed |
 
-`find --sql` and `sql` both set `PRAGMA query_only` on the connection, so a
-typo cannot modify the catalog.
-
-## Layout
-
-```text
-adr/                 architecture decisions, one file per decision
-hooks/               git commit-msg validation (trailers, conventional commits)
-scripts/             snap build entry points
-src/rackhound/       package
-  sources/c3.py      the C3 adapter: GET-only, host-pinned, paginated
-  build.py           build-time catalog generation
-  ingest/            device/link ledgers (CSV and JSONL)
-  queries.py         structured flags to SQL
-tests/               unit and integration tests with recorded fixtures
-```
+`find`, `show`, `dump` and `sql` refuse to use a catalog older than seven days
+unless you pass `--allow-stale`. The database is opened read-only and with
+`PRAGMA query_only`, so a stray statement cannot change it.
 
 ## Development
 
 ```console
-$ just setup       # uv sync with dev extras
-$ just test        # pytest
-$ just lint        # ruff + mypy
+$ just setup
+$ just test
+$ just lint
 ```
 
-## Signing
+The code is under `src/rackhound`. The parts worth knowing:
 
-Every commit is SSH-signed and carries a DCO sign-off with an `Assisted-by`
-trailer naming the model that wrote it (ADR-0018). The signing key must exist in
-the host's `allowed_signers` file; see `hooks/README.md`.
+```text
+sources/c3.py    the C3 adapter: GET only, pinned host, paginated
+build.py         build-time catalog generation
+ingest/          CSV and JSONL ledgers
+queries.py       flags to SQL
+schema.sql       the catalog schema
+```
+
+Design decisions live in [`adr/`](adr/README.md). Read the relevant one before
+changing how the schema or a filter behaves.
+
+## Contributing
+
+Bug reports, data-shape reports and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and commit rules.
+
+## License
+
+GPL-3.0-or-later. See <https://www.gnu.org/licenses/gpl-3.0.html>.
