@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.coverage
+coverage.xml
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Local catalog data: never commit. The catalog carries serials, a location
+# map and a rack layout (ADR-0015).
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+catalog*.sqlite
+dump/
+*.jsonl.gz
+
+# Credentials: a session cookie is a live login (ADR-0001).
+.env
+session
+sessionid
+
+# Snap build artefacts
+*.snap
+parts/
+stage/
+prime/
+snap/.snapcraft/
+
+# CodeGraph index is local tooling state, not source.
+.codegraph/

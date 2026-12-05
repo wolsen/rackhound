@@ -1,0 +1,27 @@
+# A build profile describes one fleet slice. Filters are expressed in the
+# vocabulary of the C3 selection endpoint; the build validates them against the
+# per-endpoint allow-list (ADR-0003).
+name = "default"
+
+[filter]
+category = "server"
+arch_name__in = ["x86_64", "arm64"]
+cpu_thread_count_gte = "16"
+memory_gte = "64GiB"
+
+[selection]
+# Optional ceiling, so a mistaken filter cannot pull an entire datacentre.
+# max_machines = 20000
+
+[reports]
+# none  -> no report data
+# list  -> memory, CPU and the five device classes from the report list (cheap)
+# slim  -> additionally download each report once for DISK/RAID/USB and DIMMs
+mode = "slim"
+# max = 2000
+# pacing = 0.1
+
+[extras]
+# One request per machine each; off by default (ADR-0013).
+relations = false
+ports = false

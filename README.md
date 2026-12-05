@@ -1,0 +1,89 @@
+# rackhound
+
+Offline catalog and query tool for datacentre machines.
+
+`rackhound` answers questions like *"which servers in TOR3 have at least 64 GiB of
+memory, 32 CPU threads and two NVMe drives?"* from a SQLite catalog that ships
+with the snap. It does not talk to the network at run time: the catalog is
+built when the snap is built (see `adr/0019-catalog-built-at-snap-build-time.md`).
+
+```console
+$ rackhound find --category server --threads-gte 32 --memory-gte 64GiB \
+      --media nvme --nvme-gte 2 --datacentre TOR3
+$ rackhound show 202410-35902
+$ rackhound status
+$ rackhound dump --out ~/.cache/rackhound/dump
+```
+
+## Install
+
+```console
+$ uv tool install .
+```
+
+The runtime needs no service, no daemon and no database server: the catalog is a
+single SQLite file read with Python's stdlib `sqlite3`.
+
+## Building the catalog
+
+The catalog is generated at snap build time, not by the installed CLI:
+
+```console
+$ RACKHOUND_SESSION_ID=... python -m rackhound.build \
+      --profile profiles/default.toml \
+      --device-ledger devices.csv \
+      --out ~/.local/share/rackhound/catalog.sqlite
+```
+
+`scripts/build_catalog.py` is the entry point used by the snap build. It accepts
+the same arguments and writes the catalog into the snap's data directory. See
+`adr/0019-catalog-built-at-snap-build-time.md`.
+
+The session cookie is a **live login** and is only used during the build. It is
+read from `RACKHOUND_SESSION_ID` or a `0600` file, is never written to the
+catalog, and is never printed. See `adr/0001-session-cookie-authentication.md`.
+
+## Querying
+
+The runtime CLI is read-only and has one HTTP verb removed from the codebase
+entirely: there is no sync command (ADR-0004).
+
+| Command | Purpose |
+| --- | --- |
+| `find` | Filter machines by category, architecture, CPU, memory, devices, location, text |
+| `show` | Everything known about one machine, top to bottom |
+| `status` | Catalog age, build metadata, counts and data-quality findings |
+| `dump` | Write a stably ordered JSONL dump for `rg`, `jq`, `git diff` |
+| `sql` | Read-only SQL escape hatch |
+| `browse` | Serve the catalog read-only with Datasette, when installed |
+
+`find --sql` and `sql` both set `PRAGMA query_only` on the connection, so a
+typo cannot modify the catalog.
+
+## Layout
+
+```text
+adr/                 architecture decisions, one file per decision
+hooks/               git commit-msg validation (trailers, conventional commits)
+scripts/             snap build entry points
+src/rackhound/       package
+  sources/c3.py      the C3 adapter: GET-only, host-pinned, paginated
+  build.py           build-time catalog generation
+  ingest/            device/link ledgers (CSV and JSONL)
+  queries.py         structured flags to SQL
+tests/               unit and integration tests with recorded fixtures
+```
+
+## Development
+
+```console
+$ just setup       # uv sync with dev extras
+$ just test        # pytest
+$ just lint        # ruff + mypy
+```
+
+## Signing
+
+Every commit is SSH-signed and carries a DCO sign-off with an `Assisted-by`
+trailer naming the model that wrote it (ADR-0018). The signing key must exist in
+the host's `allowed_signers` file; see `hooks/README.md`.

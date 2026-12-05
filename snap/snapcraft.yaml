@@ -1,0 +1,36 @@
+# Packaging sketch. The catalog is built during the snap build, never at run
+# time (ADR-0019), so no credential or network access is needed after install.
+name: rackhound
+summary: Offline catalog and query tool for datacentre machines
+description: |
+  Query server inventory, locations, devices and relationships from a catalog
+  built when the snap is built.
+base: core24
+confinement: strict
+grade: devel
+
+apps:
+  rackhound:
+    command: bin/rackhound
+    environment:
+      RACKHOUND_DB_PATH: $SNAP/share/rackhound/catalog.sqlite
+    plugs: []
+
+parts:
+  rackhound:
+    plugin: python
+    source: .
+    python-packages:
+      - typer
+      - pydantic
+      - pydantic-settings
+      - httpx
+    build-environment:
+      # Provided by the build job, never stored in the snap or in git.
+      - RACKHOUND_SESSION_ID: "$RACKHOUND_SESSION_ID"
+    override-build: |
+      craftctl default
+      mkdir -p "$CRAFT_PART_INSTALL/share/rackhound"
+      python3 scripts/build_catalog.py \
+        --profile profiles/default.toml \
+        --out "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"

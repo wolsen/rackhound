@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Validate commit message conventions for rackhound.
+
+Installed by ``core.hooksPath=hooks``. Enforces ADR-0018:
+
+* conventional-commit subject;
+* exactly one ``Signed-off-by`` trailer, matching ``user.email``;
+* ``Assisted-by`` (when present) above the sign-off, never below it;
+* the sign-off is the final trailer.
+
+The hook cannot invent ``Assisted-by``: only the author knows which model wrote
+the code, so a missing trailer is accepted and only a malformed one is rejected.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+
+TYPES = (
+    "feat",
+    "fix",
+    "docs",
+    "style",
+    "refactor",
+    "perf",
+    "test",
+    "build",
+    "ci",
+    "chore",
+    "revert",
+)
+SUBJECT = re.compile(
+    r"^(?:" + "|".join(TYPES) + r")(?:\([a-z0-9._/-]+\))?!?: \S.*$"
+)
+TRAILER = re.compile(r"^([A-Za-z][A-Za-z0-9-]*): (.+)$")
+SIGNOFF = re.compile(r"^(?P<name>.+) <(?P<email>[^<>\s]+)>$")
+
+
+def fail(message: str) -> None:
+    print(f"commit-msg: {message}", file=sys.stderr)
+    print("commit-msg: see adr/0018-commit-provenance.md", file=sys.stderr)
+    sys.exit(1)
+
+
+def user_email() -> str:
+    try:
+        return subprocess.run(
+            ["git", "config", "--get", "user.email"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def main(path: str) -> None:
+    lines = [
+        line.rstrip()
+        for line in open(path, encoding="utf-8").read().splitlines()
+    ]
+    # Comments are stripped by git only for editor messages; be defensive.
+    lines = [line for line in lines if not line.startswith("#")]
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines:
+        fail("empty commit message")
+
+    subject = lines[0]
+    if subject.startswith("Revert "):
+        return
+    if not SUBJECT.match(subject):
+        fail(
+            f"subject is not a conventional commit: {subject!r}\n"
+            "  expected: type(scope): description"
+        )
+
+    # The trailer block is the trailing run of trailer-shaped lines.
+    trailers: list[tuple[str, str]] = []
+    for line in reversed(lines[1:]):
+        match = TRAILER.match(line)
+        if match:
+            trailers.append((match.group(1), match.group(2)))
+        elif line.strip():
+            break
+    trailers.reverse()
+
+    signoffs = [value for key, value in trailers if key == "Signed-off-by"]
+    if len(signoffs) != 1:
+        fail(f"expected exactly one Signed-off-by trailer, found {len(signoffs)}")
+    signoff = SIGNOFF.match(signoffs[0])
+    if not signoff:
+        fail(f"malformed sign-off: {signoffs[0]!r}")
+    expected = user_email()
+    if expected and signoff.group("email").lower() != expected.lower():
+        fail(
+            f"sign-off email {signoff.group('email')!r} does not match "
+            f"user.email {expected!r}; the signature would verify against a "
+            "different principal"
+        )
+
+    last_key = trailers[-1][0]
+    if last_key != "Signed-off-by":
+        fail(f"Signed-off-by must be the final trailer, found {last_key!r} last")
+
+    seen_signoff = False
+    for key, _value in trailers:
+        if key == "Signed-off-by":
+            seen_signoff = True
+        elif key == "Assisted-by" and seen_signoff:
+            fail("Assisted-by must appear above Signed-off-by")
+        elif key == "Assisted-by" and (
+            not _value.strip() or "<" in _value or ">" in _value
+        ):
+            fail(f"malformed Assisted-by model name: {_value!r}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
