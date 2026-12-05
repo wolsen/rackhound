@@ -86,6 +86,12 @@ def test_unknown_memory_does_not_match(catalog: sqlite3.Connection):
     assert "202310-00002" not in ids(rows)
 
 
+def test_host_filter_matches_device_id(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(host="devast"))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(host="dl380"))) == {"202310-00001"}
+    assert ids(run_find(catalog, FindSpec(text="devastator"))) == {"202410-35902"}
+
+
 def test_link_kind(catalog: sqlite3.Connection):
     assert ids(run_find(catalog, FindSpec(link_kind="hosts"))) == {"202410-35902"}
 

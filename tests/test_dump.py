@@ -22,6 +22,7 @@ def test_dump_entities(catalog: sqlite3.Connection, tmp_path: Path):
     assert written["memory_modules.jsonl"] == 1
 
     machines = read(out / "machines.jsonl")
+    assert machines[1]["device_id"] == "dl380-01"
     assert [row["canonical_id"] for row in machines] == sorted(
         row["canonical_id"] for row in machines
     )

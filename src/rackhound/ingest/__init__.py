@@ -43,6 +43,7 @@ CATEGORIES = {
 CSV_COLUMNS = (
     "record",
     "canonical_id",
+    "device_id",
     "category",
     "subsystem",
     "bus",
@@ -165,6 +166,18 @@ def ensure_machine(
     result.machines_created += 1
 
 
+def _apply_machine_name(
+    connection: Any, canonical_id: str, mapping: dict[str, Any]
+) -> None:
+    name = _text(mapping.get("device_id") or mapping.get("hostname"))
+    if name:
+        connection.execute(
+            "UPDATE machine SET device_id = coalesce(device_id, ?) "
+            "WHERE canonical_id = ?",
+            (name, canonical_id),
+        )
+
+
 def upsert_device_model(
     connection: Any,
     *,
@@ -225,6 +238,7 @@ def _device_from_mapping(
         raise ValueError(str(exc)) from exc
 
     ensure_machine(connection, canonical_id, source, result)
+    _apply_machine_name(connection, canonical_id, mapping)
     model_id = upsert_device_model(
         connection,
         category=category,
@@ -300,6 +314,7 @@ def _link_from_mapping(
 
     ensure_machine(connection, canonical_id, source, result)
     ensure_machine(connection, related, source, result)
+    _apply_machine_name(connection, canonical_id, mapping)
     connection.execute(
         """
         INSERT INTO machine_link
@@ -339,6 +354,7 @@ def _placement_from_mapping(
     if not canonical_id:
         raise ValueError("missing canonical_id")
     ensure_machine(connection, canonical_id, source, result)
+    _apply_machine_name(connection, canonical_id, mapping)
 
     location_id = None
     datacentre = _text(mapping.get("datacentre"))
@@ -478,7 +494,15 @@ def ingest_jsonl(
                     if not canonical_id:
                         raise ValueError("machine record needs canonical_id")
                     ensure_machine(connection, canonical_id, source, result)
-                    for column in ("make", "model", "label", "arch_raw", "category"):
+                    _apply_machine_name(connection, canonical_id, record)
+                    for column in (
+                        "make",
+                        "model",
+                        "label",
+                        "device_id",
+                        "arch_raw",
+                        "category",
+                    ):
                         value = _text(record.get(column))
                         if value:
                             connection.execute(

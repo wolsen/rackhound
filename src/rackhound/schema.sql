@@ -3,7 +3,7 @@
 -- Written once by `python -m rackhound.build` (see ADR-0019) and opened
 -- read-only at run time. Secrets are never stored here (ADR-0015).
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
@@ -51,6 +51,8 @@ CREATE TABLE location (
 CREATE TABLE machine (
     canonical_id        TEXT PRIMARY KEY,
     label               TEXT,
+    -- Testflinger's device ID. Often a hostname, sometimes the canonical ID.
+    device_id           TEXT,
     make                TEXT,
     model               TEXT,
     arch_raw            TEXT,
@@ -234,6 +236,7 @@ CREATE VIRTUAL TABLE machine_fts USING fts5(
     make,
     model,
     label,
+    device_id,
     devices,
     tokenize = 'unicode61'
 );

@@ -26,7 +26,7 @@ not a performance one.
   existing generator emits. Its header is:
 
   ```text
-  record,canonical_id,category,subsystem,bus,vendor,model,identifier,subsystem_identifier,serial,firmware,size_bytes,media,rotational,count,firmware_version,as_of,generated_at,source,notes
+  record,canonical_id,device_id,category,subsystem,bus,vendor,model,identifier,subsystem_identifier,serial,firmware,size_bytes,media,rotational,count,firmware_version,as_of,generated_at,source,notes
   ```
 
 - A SQLite bundle import is deferred; if it arrives it is another reader over

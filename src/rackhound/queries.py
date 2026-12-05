@@ -36,6 +36,7 @@ class FindSpec:
     gpu: int | None = None
     nic: int | None = None
     text: str | None = None
+    host: str | None = None
     link_kind: str | None = None
     limit: int = 50
     order: str = "memory"
@@ -68,6 +69,8 @@ WITH dev AS (
 _BASE = """
 SELECT
     m.canonical_id,
+    m.device_id,
+    m.label,
     m.make,
     m.model,
     m.arch_canonical AS arch,
@@ -183,6 +186,9 @@ def build_find(
     if spec.nic is not None:
         where.append("coalesce(d.nic, 0) >= ?")
         params.append(spec.nic)
+    if spec.host:
+        where.append("(m.device_id LIKE ? OR m.label LIKE ?)")
+        params.extend([f"%{spec.host}%", f"%{spec.host}%"])
     if spec.text:
         join = " JOIN machine_fts f ON f.canonical_id = m.canonical_id "
         where.append("machine_fts MATCH ?")

@@ -241,13 +241,14 @@ def _upsert_machine(
     connection.execute(
         """
         INSERT INTO machine
-            (canonical_id, label, make, model, arch_raw, arch_canonical,
+            (canonical_id, label, device_id, make, model, arch_raw, arch_canonical,
              category, state, ownership, is_confidential, memory_total_bytes,
              memory_max_bytes, cpu_model, cpu_threads, cpu_cores, location_id,
              source, first_seen_at, last_seen_at, stale)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'c3', ?, ?, 0)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'c3', ?, ?, 0)
         ON CONFLICT(canonical_id) DO UPDATE SET
             label = coalesce(excluded.label, machine.label),
+            device_id = coalesce(excluded.device_id, machine.device_id),
             make = coalesce(excluded.make, machine.make),
             model = coalesce(excluded.model, machine.model),
             arch_raw = coalesce(excluded.arch_raw, machine.arch_raw),
@@ -271,6 +272,7 @@ def _upsert_machine(
         (
             canonical_id,
             machine.canonical_label if machine else None,
+            machine.device_id if machine else None,
             view.make,
             view.model,
             arch_raw,

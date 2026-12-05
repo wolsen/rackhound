@@ -71,6 +71,20 @@ The build reports what it is doing in terms of the job, not the endpoint:
 | Audio, board | Summary | Vendor and model |
 | DIMMs, CPU cores/threads | Full reports | Per-slot layout and per-socket counts |
 
+### Machine names
+
+There is no reliable hostname field. What exists is:
+
+- `device_id` — Testflinger's device identifier, historically migrated from the
+  lab resource's hostname. On some machines it is a real hostname
+  (`devastator`); on others it is just the canonical ID or empty.
+- `canonical_label` — a label for the hardware *configuration*, not a hostname.
+
+Both are stored as found and shown by `find` and `show`. `--host` matches
+either one as a substring, and full-text search includes them. A local ledger
+may supply `device_id` for machines C3 does not name. The catalog never
+invents a hostname by guessing from other fields.
+
 Disks, RAID members and USB are only in the full report. A summary gives
 vendor, model and identifier; a full report adds bus, interface and PCI IDs,
 and for GPUs and NICs it lets `--gpu` and `--nic` count them.

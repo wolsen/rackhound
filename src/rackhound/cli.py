@@ -80,6 +80,7 @@ def _render(rows: list[sqlite3.Row], output_format: str) -> None:
         return
     columns = [
         ("canonical_id", "machine", 15),
+        ("device_id", "name", 16),
         ("make", "make", 12),
         ("model", "model", 24),
         ("arch", "arch", 7),
@@ -139,6 +140,9 @@ def find(
     gpu: int | None = typer.Option(None, "--gpu", help="at least this many GPUs"),
     nic: int | None = typer.Option(None, "--nic", help="at least this many wired NICs"),
     text: str | None = typer.Option(None, "--text", help="full-text search"),
+    host: str | None = typer.Option(
+        None, "--host", help="match the device ID or label (substring)"
+    ),
     link_kind: str | None = typer.Option(None, "--link-kind"),
     limit: int = typer.Option(50, "--limit", "-n"),
     order: str = typer.Option(
@@ -186,6 +190,7 @@ def find(
             gpu=gpu,
             nic=nic,
             text=text,
+            host=host,
             link_kind=link_kind,
             limit=limit,
             order=order,

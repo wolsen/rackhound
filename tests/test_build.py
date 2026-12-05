@@ -44,6 +44,7 @@ MACHINE_ROWS = {
         "location_name": "TOR3-DH1",
         "is_confidential": False,
         "status": "Unknown",
+        "device_id": "devastator",
         "secure_id": "do-not-store-me",
     },
     "202310-00001": {
@@ -226,6 +227,7 @@ def test_build_deduplicates_and_canonicalises(built: Path):
         assert machines[1]["cpu_threads"] == 128
         assert machines[1]["cpu_cores"] == 64
         assert machines[1]["cpu_model"] == "Xeon Gold 6348"
+        assert machines[1]["device_id"] == "devastator"
         counts = json.loads(db.get_meta(connection, "build.counts"))
         assert counts["machines"] == 2
         assert counts["redundant_view_rows"] == 1

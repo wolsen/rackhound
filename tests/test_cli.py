@@ -47,6 +47,16 @@ def test_media_and_nvme_flags(catalog_path):
     ]
 
 
+def test_host_flag(catalog_path):
+    result = invoke(
+        "find", "--db", str(catalog_path), "--host", "dl380", "--format", "json"
+    )
+    assert result.exit_code == 0, result.output
+    records = json.loads(result.output)
+    assert [record["canonical_id"] for record in records] == ["202310-00001"]
+    assert records[0]["device_id"] == "dl380-01"
+
+
 def test_gpu_and_nic_flags(catalog_path):
     gpus = invoke("find", "--db", str(catalog_path), "--gpu", "2", "--format", "json")
     assert gpus.exit_code == 0, gpus.output

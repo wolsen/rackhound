@@ -21,7 +21,7 @@ ENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "machines.jsonl",
         """
-        SELECT canonical_id, label, make, model, arch_raw, arch_canonical,
+        SELECT canonical_id, label, device_id, make, model, arch_raw, arch_canonical,
                category, state, ownership, is_confidential,
                memory_total_bytes, memory_max_bytes, cpu_model, cpu_threads,
                cpu_cores, location_id, first_seen_at, last_seen_at
@@ -30,6 +30,7 @@ ENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "canonical_id",
             "label",
+            "device_id",
             "make",
             "model",
             "arch_raw",

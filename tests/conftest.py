@@ -120,6 +120,15 @@ def populate(connection: sqlite3.Connection) -> None:
         )
 
     connection.execute(
+        "UPDATE machine SET device_id = 'devastator' "
+        "WHERE canonical_id = '202410-35902'"
+    )
+    connection.execute(
+        "UPDATE machine SET device_id = 'dl380-01' "
+        "WHERE canonical_id = '202310-00001'"
+    )
+
+    connection.execute(
         """
         INSERT INTO placement
             (machine_id, location_id, datacentre, rack, frame, shelf, slot,

@@ -12,7 +12,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import quote
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 BUILD_PRAGMAS = (
     "PRAGMA journal_mode = WAL",
@@ -90,12 +90,13 @@ def rebuild_fts(connection: sqlite3.Connection) -> None:
     connection.execute("DELETE FROM machine_fts")
     connection.execute(
         """
-        INSERT INTO machine_fts (canonical_id, make, model, label, devices)
+        INSERT INTO machine_fts (canonical_id, make, model, label, device_id, devices)
         SELECT
             m.canonical_id,
             coalesce(m.make, ''),
             coalesce(m.model, ''),
             coalesce(m.label, ''),
+            coalesce(m.device_id, ''),
             coalesce((
                 SELECT group_concat(
                     coalesce(dm.vendor, '') || ' ' || coalesce(dm.model, ''),
