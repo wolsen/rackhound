@@ -17,7 +17,7 @@ def test_dump_entities(catalog: sqlite3.Connection, tmp_path: Path):
     out = tmp_path / "dump"
     written = dump_all(catalog, out)
     assert written["machines.jsonl"] == 4
-    assert written["devices.jsonl"] == 5
+    assert written["devices.jsonl"] == 10
     assert written["links.jsonl"] == 1
     assert written["memory_modules.jsonl"] == 1
 

@@ -56,6 +56,19 @@ def test_nvme_count_threshold(catalog: sqlite3.Connection):
     assert run_find(catalog, FindSpec(nvme_gte=3)) == []
 
 
+def test_gpu_count_excludes_display_controllers(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(gpu=2))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(gpu=3))) == set()
+
+
+def test_nic_count_excludes_wireless(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(nic=1))) == {
+        "202410-35902",
+        "202310-00001",
+    }
+    assert ids(run_find(catalog, FindSpec(nic=2))) == {"202410-35902"}
+
+
 def test_datacentre(catalog: sqlite3.Connection):
     assert ids(run_find(catalog, FindSpec(datacentre=("TOR3",)))) == {"202410-35902"}
 
@@ -97,7 +110,7 @@ def test_show_machine(catalog: sqlite3.Connection):
     assert record is not None
     assert record["memory_total_bytes"] == 137438953472
     assert record["location_path"] == "TOR3 / R12"
-    assert len(record["devices"]) == 3
+    assert len(record["devices"]) == 6
     assert record["links"][0]["related_machine_id"] == "202310-00001"
 
 

@@ -47,6 +47,21 @@ def test_media_and_nvme_flags(catalog_path):
     ]
 
 
+def test_gpu_and_nic_flags(catalog_path):
+    gpus = invoke("find", "--db", str(catalog_path), "--gpu", "2", "--format", "json")
+    assert gpus.exit_code == 0, gpus.output
+    assert [record["canonical_id"] for record in json.loads(gpus.output)] == [
+        "202410-35902"
+    ]
+
+    nics = invoke("find", "--db", str(catalog_path), "--nic", "1", "--format", "json")
+    assert nics.exit_code == 0, nics.output
+    assert {record["canonical_id"] for record in json.loads(nics.output)} == {
+        "202410-35902",
+        "202310-00001",
+    }
+
+
 def test_old_qualified_flag_is_a_usage_error(catalog_path):
     result = invoke("find", "--db", str(catalog_path), "--threads-gte", "32")
     assert result.exit_code != 0

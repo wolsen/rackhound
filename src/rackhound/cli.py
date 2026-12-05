@@ -88,6 +88,8 @@ def _render(rows: list[sqlite3.Row], output_format: str) -> None:
         ("location", "location", 20),
         ("nvme", "nvme", 4),
         ("rotational", "hdd", 3),
+        ("gpu", "gpu", 3),
+        ("nic", "nic", 3),
     ]
     present = [column for column in columns if column[0] in records[0]]
     header = "  ".join(name.ljust(width) for _, name, width in present)
@@ -134,6 +136,8 @@ def find(
     rotational: int | None = typer.Option(
         None, "--rotational", help="at least this many spinning disks"
     ),
+    gpu: int | None = typer.Option(None, "--gpu", help="at least this many GPUs"),
+    nic: int | None = typer.Option(None, "--nic", help="at least this many wired NICs"),
     text: str | None = typer.Option(None, "--text", help="full-text search"),
     link_kind: str | None = typer.Option(None, "--link-kind"),
     limit: int = typer.Option(50, "--limit", "-n"),
@@ -179,6 +183,8 @@ def find(
             media=tuple(media),
             nvme_gte=nvme,
             rotational_gte=rotational,
+            gpu=gpu,
+            nic=nic,
             text=text,
             link_kind=link_kind,
             limit=limit,

@@ -123,6 +123,14 @@ SLIM = {
         },
         {"category": "RAID", "vendor": "Broadcom", "product": "MegarAID 9560"},
         {"category": "USB", "vendor": "SanDisk", "product": "Ultra"},
+        {
+            "category": "NETWORK",
+            "vendor": "Mellanox Technologies",
+            "product": "ConnectX-6",
+            "bus": "pci",
+            "vendor_id": "15b3",
+            "product_id": "101b",
+        },
     ],
     "raw-devices-dmi": [
         {
@@ -255,7 +263,15 @@ def test_build_maps_devices_and_never_stores_secure_id(built: Path):
         assert by_category[("storage", "PM9A3")]["media"] == "nvme"
         assert ("raid", "MegarAID 9560") in by_category
         assert ("usb", "Ultra") in by_category
-        assert ("network", "ConnectX-6") in by_category
+        network = by_category[("network", "ConnectX-6")]
+        assert network["count"] == 1
+        # The full report replaced the summary-derived duplicate.
+        assert (
+            connection.execute(
+                "SELECT count(*) FROM device_instance WHERE source = 'c3-summary'"
+            ).fetchone()[0]
+            == 0
+        )
 
         blob = "".join(
             row["value"] for row in connection.execute("SELECT value FROM meta")

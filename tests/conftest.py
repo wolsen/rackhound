@@ -171,6 +171,46 @@ def populate(connection: sqlite3.Connection) -> None:
             "SanDisk",
             "Ultra",
         ),
+        (
+            5,
+            "accelerator|gpu|unknown|NVIDIA|A100",
+            "accelerator",
+            "gpu",
+            "pci",
+            "unknown",
+            "NVIDIA",
+            "A100",
+        ),
+        (
+            6,
+            "network||unknown|Mellanox|ConnectX-6",
+            "network",
+            None,
+            "pci",
+            "unknown",
+            "Mellanox",
+            "ConnectX-6",
+        ),
+        (
+            7,
+            "video|display|unknown|ASPEED|AST2600",
+            "video",
+            "display",
+            "pci",
+            "unknown",
+            "ASPEED",
+            "AST2600",
+        ),
+        (
+            8,
+            "network|wireless|unknown|Intel|AX210",
+            "network",
+            "wireless",
+            "pci",
+            "unknown",
+            "Intel",
+            "AX210",
+        ),
     ]
     for model_id, key, category, subsystem, bus, media, vendor, model in models:
         connection.execute(
@@ -188,6 +228,11 @@ def populate(connection: sqlite3.Connection) -> None:
         ("202410-35902", 4, 1, 64_000_000_000, 0, None, "local-scan"),
         ("202310-00001", 2, 8, 8_000_000_000_000, 1, None, "local-scan"),
         ("202310-00002", 3, 2, 1_920_000_000_000, 0, None, "local-scan"),
+        ("202410-35902", 5, 2, None, None, None, "c3-report"),
+        ("202410-35902", 6, 2, None, None, None, "c3-report"),
+        ("202410-35902", 7, 1, None, None, None, "c3-report"),
+        ("202310-00001", 6, 1, None, None, None, "c3-report"),
+        ("202310-00001", 8, 1, None, None, None, "c3-report"),
     ]
     for machine_id, model_id, count, size, rotational, serial, source in instances:
         connection.execute(

@@ -32,6 +32,15 @@ Split devices into a normalized model and per-machine instances.
 - C3's classes are mapped, not copied: `USB` is excluded from storage censuses,
   `RAID` is a container class that must never be counted as a drive, and the
   empty category is stored as `unknown`.
+- `PROCESSING ACCELERATOR` and `VIDEO` are classified by vendor: NVIDIA, AMD/ATI
+  and Arc are `gpu`; BMC and Matrox display controllers are `display`; other
+  processing accelerators (ZIP, crypto) are `accelerator`. A GPU census must
+  therefore match `subsystem = 'gpu'`, not the whole accelerator category.
+- `wireless` devices are `network` with the `wireless` subsystem, so a wired NIC
+  count is `network` minus `wireless`.
+- A full report supersedes the summary's device rows for the same machine: they
+  describe the same submission, but only the full one carries disks and stable
+  PCI identities.
 - An instance may exist without a model-level fact (a scan that only knows
   "2 unknown NVMe drives"); the model is then `unknown`, not a fabricated
   vendor.

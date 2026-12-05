@@ -23,7 +23,7 @@ from typing import Any
 
 from rackhound import arch, db
 from rackhound.config import ConfigError, Settings
-from rackhound.ingest import IngestError, ingest_ledgers
+from rackhound.ingest import IngestError, ingest_ledgers, normalise_media
 from rackhound.locations import ensure_location
 from rackhound.models import (
     LabResourceRow,
@@ -66,9 +66,12 @@ _C3_CATEGORY = {
     "audio": "audio",
     "wireless": "network",
     "board": "board",
+    "processing accelerator": "accelerator",
     "other": "other",
     "": "unknown",
 }
+
+_GPU_VENDORS = ("nvidia", "advanced micro devices", "amd", "ati")
 
 
 def utcnow() -> str:
@@ -443,6 +446,48 @@ def _dimms_from_payload(
     return count
 
 
+def _device_subsystem(
+    raw_category: str, vendor: str | None, model: str | None
+) -> str | None:
+    """Classify a device below its category.
+
+    ``video`` covers both discrete GPUs and BMC display controllers, so the
+    vendor decides. ``processing accelerator`` is the checkbox class for GPUs
+    and other accelerators.
+    """
+
+    text = f"{vendor or ''} {model or ''}".lower()
+    is_gpu = any(name in text for name in _GPU_VENDORS) or "arc" in text
+    if raw_category == "wireless":
+        return "wireless"
+    if raw_category == "processing accelerator":
+        # The checkbox class also covers ZIP and crypto engines.
+        return "gpu" if is_gpu else "accelerator"
+    if raw_category == "video":
+        return "gpu" if is_gpu else "display"
+    return None
+
+
+def _device_identifier(item: dict[str, Any]) -> str:
+    """Return a PCI ``vendor:device`` identity, lowercased for stability."""
+
+    product = str(item.get("product_id") or "").strip().lower()
+    vendor = str(item.get("vendor_id") or "").strip().lower()
+    if product and vendor:
+        return f"{vendor}:{product}"
+    if product:
+        return product
+    return str(item.get("identifier") or "").strip().lower()
+
+
+def _device_subsystem_identifier(item: dict[str, Any]) -> str | None:
+    product = str(item.get("subproduct_id") or "").strip().lower()
+    vendor = str(item.get("subvendor_id") or "").strip().lower()
+    if product and vendor:
+        return f"{vendor}:{product}"
+    return product or None
+
+
 def _device_groups(payload: dict[str, Any] | list[Any] | None) -> dict[tuple, int]:
     grouped: dict[tuple, int] = {}
     if payload is None:
@@ -465,11 +510,20 @@ def _device_groups(payload: dict[str, Any] | list[Any] | None) -> dict[tuple, in
         interface = str(item.get("interface") or "").strip().lower() or None
         vendor = str(item.get("vendor") or "").strip() or None
         model = str(item.get("product") or item.get("name") or "").strip() or None
-        identifier = (
-            str(item.get("product_id") or item.get("identifier") or "").strip() or None
+        media = normalise_media(None, bus, interface)
+        subsystem = _device_subsystem(raw_category, vendor, model)
+        identifier = _device_identifier(item)
+        subsystem_identifier = _device_subsystem_identifier(item)
+        key = (
+            category,
+            subsystem,
+            media,
+            vendor,
+            model,
+            identifier,
+            subsystem_identifier,
+            bus,
         )
-        subsystem = str(item.get("subproduct_id") or "").strip() or None
-        key = (category, bus, interface, vendor, model, identifier, subsystem)
         grouped[key] = grouped.get(key, 0) + 1
     return grouped
 
@@ -482,23 +536,23 @@ def _write_device_groups(
     bundle_id: int,
     source: str,
 ) -> int:
-    from rackhound.ingest import normalise_media, upsert_device_model
+    from rackhound.ingest import upsert_device_model
 
     written = 0
     for (
         category,
-        bus,
-        interface,
+        subsystem,
+        media,
         vendor,
         model,
         identifier,
-        subsystem,
+        subsystem_identifier,
+        bus,
     ), count in groups.items():
-        media = normalise_media(None, bus, interface)
         model_id = upsert_device_model(
             connection,
             category=category,
-            subsystem=interface,
+            subsystem=subsystem,
             bus=bus,
             media=media,
             vendor=vendor,
@@ -519,7 +573,7 @@ def _write_device_groups(
                 bundle_id,
                 count,
                 identifier or "",
-                subsystem,
+                subsystem_identifier,
                 source,
             ),
         )
@@ -824,7 +878,7 @@ def _pull(
 
         reports: dict[str, list[ReportRow]] = {}
         if profile.reports != "none":
-            progress.start("Reading report summaries", len(ids))
+            progress.start("Collecting device information", len(ids))
             for chunk in chunks(ids, settings.id_chunk):
                 for raw in client.paginate(
                     allowlist.REPORTS,
@@ -901,7 +955,7 @@ def _pull(
                     canonical_id,
                     groups,
                     bundle_id=selection_bundle,
-                    source="c3-report",
+                    source="c3-summary",
                 )
             progress.advance()
         progress.finish()
@@ -917,7 +971,7 @@ def _pull(
         if profile.reports == "full":
             budget = profile.max_reports
             total = len(candidates) if budget is None else min(len(candidates), budget)
-            progress.start("Reading full reports", total)
+            progress.start("Collecting detailed device data", total)
             for canonical_id, all_reports in candidates:
                 if budget is not None and full_used >= budget:
                     break
@@ -983,6 +1037,14 @@ def _apply_full_report(
 
     if keep_raw:
         _raw(connection, bundle_id, "report-slim", canonical_id, payload)
+
+    # The full report is the same submission with complete device records, so
+    # it replaces the summary-derived rows rather than duplicating them (the
+    # two use different vendor spellings and identifiers).
+    connection.execute(
+        "DELETE FROM device_instance WHERE machine_id = ? AND source = 'c3-summary'",
+        (canonical_id,),
+    )
 
     dimms = _dimms_from_payload(
         connection,

@@ -177,7 +177,7 @@ def upsert_device_model(
 ) -> int:
     key = "|".join(
         part.lower().strip() if part else ""
-        for part in (category, subsystem, bus, media, vendor, model)
+        for part in (category, subsystem, media, vendor, model)
     )
     connection.execute(
         """
@@ -185,7 +185,11 @@ def upsert_device_model(
             (normalized_key, category, subsystem, bus, media, vendor, model)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(normalized_key) DO UPDATE SET
-            category = excluded.category
+            bus = coalesce(device_model.bus, excluded.bus),
+            media = CASE
+                WHEN device_model.media = 'unknown' THEN excluded.media
+                ELSE device_model.media
+            END
         """,
         (key, category, subsystem, bus, media, vendor, model),
     )

@@ -9,7 +9,7 @@ built when the snap is built (see `adr/0019-catalog-built-at-snap-build-time.md`
 
 ```console
 $ rackhound find --category server --threads 32 --memory 64GiB \
-      --media nvme --nvme 2 --datacentre TOR3
+      --media nvme --nvme 2 --nic 2 --gpu 1 --datacentre TOR3
 $ rackhound show 202410-35902
 $ rackhound status
 $ rackhound dump --out ~/.cache/rackhound/dump
@@ -52,11 +52,28 @@ The build reports what it is doing in terms of the job, not the endpoint:
 | Discovering machines | Selecting machines that match the profile | Paginated |
 | Reading machine details | Inventory: label, location, architecture, status | One call per 100 machines |
 | Locating machines | Rack, frame, shelf, PDU and switch placement | One call per 100 machines |
-| Reading report summaries | Memory and CPU from submitted test runs | One call per 100 machines |
+| Collecting device information | Device summaries, memory and CPU from submitted test runs | One call per 100 machines |
 | Building the catalog | Deriving rows, deduplicating, canonicalizing names | Local |
-| Reading full reports | Per-machine report contents: disks, DIMMs, threads | One request per machine |
+| Collecting detailed device data | Per-machine report contents: disks, DIMMs, GPUs, threads | One request per machine |
 | Reading relationships and ports | Opt-in extras (`relations`, `ports`) | One request per machine each |
 | Importing local ledgers | Your own device, link and placement files | Local |
+
+### What device information is collected
+
+| Class | Source | Notes |
+| --- | --- | --- |
+| Storage (`storage`) | Full reports | `DISK` entries; capacity and media still come from your ledger |
+| RAID (`raid`) | Full reports | Container class, never counted as a drive |
+| USB (`usb`) | Full reports | Excluded from storage censuses |
+| Network (`network`) | Both | Vendor, model, PCI IDs; `wireless` is a subsystem |
+| GPUs and accelerators | Both | `PROCESSING ACCELERATOR` and discrete `VIDEO` devices |
+| Display controllers | Both | BMC video is `video`/`display`, not a GPU |
+| Audio, board | Summary | Vendor and model |
+| DIMMs, CPU cores/threads | Full reports | Per-slot layout and per-socket counts |
+
+Disks, RAID members and USB are only in the full report. A summary gives
+vendor, model and identifier; a full report adds bus, interface and PCI IDs,
+and for GPUs and NICs it lets `--gpu` and `--nic` count them.
 
 `--reports` controls the last two C3 steps:
 

@@ -33,6 +33,8 @@ class FindSpec:
     media: tuple[str, ...] = ()
     nvme_gte: int | None = None
     rotational_gte: int | None = None
+    gpu: int | None = None
+    nic: int | None = None
     text: str | None = None
     link_kind: str | None = None
     limit: int = 50
@@ -50,7 +52,13 @@ WITH dev AS (
         SUM(CASE WHEN dm.category = 'storage' AND dm.media = 'rotational'
                  THEN di.count ELSE 0 END) AS rotational,
         SUM(CASE WHEN dm.category = 'storage' AND dm.media = 'ssd'
-                 THEN di.count ELSE 0 END) AS ssd
+                 THEN di.count ELSE 0 END) AS ssd,
+        SUM(CASE WHEN dm.subsystem = 'gpu'
+                      AND dm.category IN ('accelerator', 'video')
+                 THEN di.count ELSE 0 END) AS gpu,
+        SUM(CASE WHEN dm.category = 'network'
+                      AND coalesce(dm.subsystem, '') <> 'wireless'
+                 THEN di.count ELSE 0 END) AS nic
     FROM device_instance di
     JOIN device_model dm ON dm.id = di.device_model_id
     GROUP BY di.machine_id
@@ -71,7 +79,9 @@ SELECT
     p.rack,
     coalesce(d.nvme, 0) AS nvme,
     coalesce(d.rotational, 0) AS rotational,
-    coalesce(d.ssd, 0) AS ssd
+    coalesce(d.ssd, 0) AS ssd,
+    coalesce(d.gpu, 0) AS gpu,
+    coalesce(d.nic, 0) AS nic
 FROM machine m
 LEFT JOIN dev d ON d.machine_id = m.canonical_id
 LEFT JOIN location l ON l.id = m.location_id
@@ -105,8 +115,11 @@ def build_find(
     join = ""
 
     if spec.category:
-        where.append("m.category IN (" + ",".join("?" * len(spec.category)) + ")")
-        params.extend(spec.category)
+        # The source capitalises these ("Server"), the CLI does not.
+        where.append(
+            "lower(m.category) IN (" + ",".join("?" * len(spec.category)) + ")"
+        )
+        params.extend(name.lower() for name in spec.category)
     if spec.arch:
         canonical = sorted({arch.canonical(name) or name for name in spec.arch})
         where.append("m.arch_canonical IN (" + ",".join("?" * len(canonical)) + ")")
@@ -164,6 +177,12 @@ def build_find(
     if spec.rotational_gte is not None:
         where.append("coalesce(d.rotational, 0) >= ?")
         params.append(spec.rotational_gte)
+    if spec.gpu is not None:
+        where.append("coalesce(d.gpu, 0) >= ?")
+        params.append(spec.gpu)
+    if spec.nic is not None:
+        where.append("coalesce(d.nic, 0) >= ?")
+        params.append(spec.nic)
     if spec.text:
         join = " JOIN machine_fts f ON f.canonical_id = m.canonical_id "
         where.append("machine_fts MATCH ?")
