@@ -23,6 +23,12 @@ format:
     uv run ruff format src tests
     uv run ruff check --fix src tests
 
+# Build both wheels (core GPL-3.0-only, MCP server AGPL-3.0-only).
+wheels:
+    rm -rf dist
+    uv build --wheel --out-dir dist
+    uv build --wheel --out-dir dist packaging/rackhound-mcp
+
 # Build the catalog from a profile (needs RACKHOUND_SESSION_ID).
 # Example: just build-catalog profiles/default.toml
 build-catalog profile:

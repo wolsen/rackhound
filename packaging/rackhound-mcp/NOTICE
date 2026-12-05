@@ -1,0 +1,13 @@
+rackhound-mcp
+=============
+
+This distribution contains the files under rackhound/mcp only. They are
+licensed AGPL-3.0-only.
+
+The rest of the rackhound project, including the catalog builder and the
+`rackhound` command line tool, is licensed GPL-3.0-only. Both are published
+from the same repository at https://github.com/wolsen/rackhound.
+
+The AGPL applies to this server because it can accept network connections. The
+core library it imports is used under GPL-3.0-only; the combined program here
+is distributed under AGPL-3.0-only.

@@ -34,6 +34,8 @@ This directory records notable architecture decisions for this repository.
 | [0027](0027-nic-card-counts.md) | NIC counts are cards derived from PCI addresses | Accepted | — |
 | [0028](0028-response-cache.md) | Source responses are cached on the build host | Accepted | — |
 | [0029](0029-catalog-age-is-reported.md) | Catalog age is reported, never refused | Accepted | — |
+| [0030](0030-mcp-server-is-a-separate-distribution.md) | The MCP server is a separate AGPL distribution | Accepted | — |
+| [0031](0031-mcp-is-read-only-and-token-gated.md) | The MCP server is read-only and token-gated on a network | Accepted | — |
 
 ## Conventions
 

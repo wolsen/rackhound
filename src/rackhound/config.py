@@ -19,7 +19,7 @@ class ConfigError(RuntimeError):
     """Configuration is missing or unusable."""
 
 
-def _xdg(env_var: str, fallback: str) -> Path:
+def xdg_path(env_var: str, fallback: str) -> Path:
     value = os.environ.get(env_var)
     return Path(value).expanduser() if value else Path.home() / fallback
 
@@ -32,9 +32,9 @@ class Settings(BaseSettings):
     base_url: str = DEFAULT_BASE_URL
     session_id: SecretStr | None = None
 
-    config_dir: Path = _xdg("XDG_CONFIG_HOME", ".config") / "rackhound"
-    data_dir: Path = _xdg("XDG_DATA_HOME", ".local/share") / "rackhound"
-    cache_dir: Path = _xdg("XDG_CACHE_HOME", ".cache") / "rackhound"
+    config_dir: Path = xdg_path("XDG_CONFIG_HOME", ".config") / "rackhound"
+    data_dir: Path = xdg_path("XDG_DATA_HOME", ".local/share") / "rackhound"
+    cache_dir: Path = xdg_path("XDG_CACHE_HOME", ".cache") / "rackhound"
 
     db_path: Path | None = None
 

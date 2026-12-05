@@ -16,7 +16,7 @@ from typing import Any
 import typer
 
 from rackhound import __version__, db
-from rackhound.config import Settings
+from rackhound.config import ConfigError, Settings
 from rackhound.dump import dump_all
 from rackhound.provenance import provenance
 from rackhound.queries import FindSpec, counts, run_find, show_machine
@@ -462,6 +462,51 @@ def sql_query(
     finally:
         connection.close()
     _render(rows, output_format, meta)
+
+
+mcp_app = typer.Typer(
+    add_completion=False,
+    help="Serve the catalog over the Model Context Protocol.",
+    no_args_is_help=True,
+)
+app.add_typer(mcp_app, name="mcp")
+
+
+@mcp_app.command("serve")
+def mcp_serve(
+    transport: str = typer.Option(
+        "stdio", "--transport", help="stdio (a local client) or http (a service)"
+    ),
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8010, "--port"),
+    database: Path | None = typer.Option(None, "--db"),
+    sql: bool | None = typer.Option(
+        None,
+        "--sql/--no-sql",
+        help="enable the SQL escape hatch (default: on for http, off for stdio)",
+    ),
+) -> None:
+    """Serve the catalog read-only over MCP."""
+
+    try:
+        from rackhound.mcp.config import McpSettings
+        from rackhound.mcp.server import serve
+    except ImportError:
+        _fail(
+            "the MCP server is a separate install: "
+            "`uv tool install rackhound-mcp`, or `uv sync --extra dev` "
+            "in a checkout"
+        )
+        return  # pragma: no cover
+    if transport not in ("stdio", "http"):
+        _fail(f"unknown transport {transport!r}; use stdio or http")
+    settings = McpSettings(transport=transport, host=host, port=port, sql=sql)  # type: ignore[arg-type]
+    if database is not None:
+        settings.db_path = database
+    try:
+        serve(settings)
+    except ConfigError as exc:
+        _fail(str(exc))
 
 
 @app.command()

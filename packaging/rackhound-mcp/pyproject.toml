@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rackhound-mcp"
+version = "0.1.0"
+description = "Read-only MCP server for a rackhound catalog"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "AGPL-3.0-only"
+authors = [
+    { name = "Billy Olsen", email = "billy.olsen@canonical.com" },
+]
+dependencies = [
+    "rackhound==0.1.0",
+    "mcp==2.3.0",
+]
+
+[project.scripts]
+rackhound-mcp = "rackhound.mcp.server:main"
+
+[project.urls]
+Source = "https://github.com/wolsen/rackhound"
+
+# The code lives in the core source tree so the two stay in step. This wheel
+# carries only rackhound/mcp, which the core wheel excludes.
+[tool.hatch.build.targets.wheel]
+force-include = { "../../src/rackhound/mcp" = "rackhound/mcp" }
