@@ -58,6 +58,8 @@ def build_server(settings: McpSettings) -> MCPServer:
         name="rackhound",
         version=__version__,
         instructions=INSTRUCTIONS,
+        # The SDK's own INFO lines are noise in a daemon's log.
+        log_level="WARNING",
     )
 
     @server.tool(annotations=READ_ONLY)
