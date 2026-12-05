@@ -45,7 +45,8 @@ class Settings(BaseSettings):
 
     # Build-host HTTP cache: warm rebuilds make almost no requests.
     http_cache: bool = True
-    http_cache_ttl: int = 900
+    # Minutes: a build host keeps responses for a day by default.
+    http_cache_ttl_minutes: int = 1440
     http_cache_dir: Path | None = None
     http_cache_refresh: bool = False
 

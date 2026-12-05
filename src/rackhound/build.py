@@ -825,7 +825,7 @@ def _pull(
     cache = (
         HttpCache(
             settings.http_cache_path,
-            ttl=settings.http_cache_ttl,
+            ttl=settings.http_cache_ttl_minutes * 60,
             refresh=settings.http_cache_refresh,
         )
         if settings.http_cache
@@ -1277,8 +1277,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--cache-ttl",
         type=int,
-        metavar="SECONDS",
-        help="reuse cached responses younger than this (default 900)",
+        metavar="MINUTES",
+        help="reuse cached responses younger than this (default 1440, one day)",
     )
     parser.add_argument(
         "--cache-dir",
@@ -1319,7 +1319,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.pacing is not None:
             profile.pacing = args.pacing
         if args.cache_ttl is not None:
-            settings.http_cache_ttl = args.cache_ttl
+            settings.http_cache_ttl_minutes = args.cache_ttl
         if args.cache_dir is not None:
             settings.http_cache_dir = args.cache_dir
         if args.no_cache:

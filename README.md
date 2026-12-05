@@ -40,8 +40,8 @@ $ RACKHOUND_SESSION_ID=... python -m rackhound.build \
 the same arguments and writes the catalog into the snap's data directory. See
 `adr/0019-catalog-built-at-snap-build-time.md`.
 
-Builds cache source responses in `~/.cache/rackhound/http` for 15 minutes, so
-iterating does not re-fetch the same pages. `--refresh` revalidates, `--no-cache`
+Builds cache source responses in `~/.cache/rackhound/http` for 24 hours
+(`--cache-ttl` is in minutes), so iterating does not re-fetch the same pages. `--refresh` revalidates, `--no-cache`
 disables it, and a release build should start cold.
 
 The session cookie is a **live login** and is only used during the build. It is

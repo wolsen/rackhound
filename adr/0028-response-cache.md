@@ -17,7 +17,8 @@ natural fit.
 Cache source responses on disk during builds.
 
 - The key is the request: `GET`, path, and sorted query parameters.
-- The default TTL is 900 seconds. A cached response within the TTL is served
+- The TTL is expressed in **minutes**, because the useful scale is hours. The
+  default is 1440 minutes (one day); a cached response within the TTL is served
   without a request.
 - Stale entries are revalidated with `If-None-Match` / `If-Modified-Since`.
   A 304 refreshes the timestamp and reuses the body, so politeness does not cost
