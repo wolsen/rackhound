@@ -190,40 +190,138 @@ is inside each box. It is created `0600` and should stay that way.
 
 ## Giving an agent access
 
-`rackhound-mcp` is a small MCP server that exposes the catalog as read-only
-tools, so an assistant can answer "find me a server with two ConnectX-7 cards"
-without writing SQL. It is a separate package with its own licence; install it
-alongside the CLI:
+`rackhound-mcp` exposes the catalog as read-only MCP tools, so an assistant can
+answer "find me a server with two ConnectX-7 cards" without writing SQL. It is a
+separate package with its own licence (ADR-0030).
+
+### Install
+
+The snap already contains the server and a catalog:
+
+```console
+$ sudo snap install rackhound
+```
+
+A source install needs both, and a catalog of your own:
 
 ```console
 $ uv tool install rackhound-mcp
+$ uv tool install rackhound
+$ export RACKHOUND_DB_PATH=~/.local/share/rackhound/catalog.sqlite
 ```
 
-Most clients launch a local server over stdio. Point yours at `rackhound-mcp`,
-or run `rackhound mcp serve`:
+Check that the server starts before wiring it into anything:
 
 ```console
-$ rackhound-mcp
+$ snap run rackhound.rackhound-mcp --help     # snap
+$ rackhound-mcp --help                        # uv
 ```
 
-For a shared endpoint, run it over HTTP. That form requires a token file,
-written `0600`:
+### Local, over stdio
 
-```toml
-# ~/.config/rackhound/mcp.tokens
-[tokens.laptop]
-token = "a long random string"
-sql = false
-```
+Standard input/output is the default and the simplest form: the client starts
+the server, it opens no socket, and it reads the catalog that ships with the
+snap. Point the client at the command.
+
+With OpenCode, add it from the project that should use it, or with `--global`
+for every project:
 
 ```console
-$ rackhound-mcp --transport http --host 127.0.0.1 --port 8010
+$ opencode mcp add rackhound --global -- snap run rackhound.rackhound-mcp
+$ opencode mcp list
 ```
 
-Every request needs `Authorization: Bearer <token>`. The server refuses to
-bind without a token file, loopback or not. `run_sql` exists only when `--sql`
-is set, and only for tokens with `sql = true`; everything else is the same set
-of read-only queries. Serial numbers are stripped from every response.
+`mcp list` should show `rackhound` as connected. The same thing by hand in
+`opencode.jsonc` (project) or `~/.config/opencode/opencode.jsonc` (global):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "rackhound": {
+        "type": "local",
+        "command": ["snap", "run", "rackhound.rackhound-mcp"]
+      }
+    }
+  }
+}
+```
+
+For a uv install the command is `["rackhound-mcp"]`, and if the catalog is not
+in the default place add its path:
+
+```jsonc
+"environment": { "RACKHOUND_DB_PATH": "/path/to/catalog.sqlite" }
+```
+
+OpenCode prefixes tool names with the server, so the agent sees
+`rackhound_find_machines` and friends (or `tools.rackhound.find_machines` under
+Code Mode). Try:
+
+```text
+Which machines have at least two ConnectX-7 cards and 512 GiB of memory?
+Include the catalog's build time and age in the answer.
+```
+
+### Shared, over HTTP
+
+Run one daemon and let several people or agents use it. This form always
+requires a bearer token, written `0600`. For the snap, the daemon reads it from
+`$SNAP_COMMON`:
+
+```console
+$ printf '[tokens.laptop]\ntoken = "%s"\nsql = false\n' "$(openssl rand -hex 24)" \
+    | sudo tee /var/snap/rackhound/common/mcp.tokens >/dev/null
+$ sudo chmod 600 /var/snap/rackhound/common/mcp.tokens
+$ sudo snap start rackhound.rackhound-mcp-http
+```
+
+For a source install, write `~/.config/rackhound/mcp.tokens` the same way and
+run `rackhound-mcp --transport http --host 127.0.0.1 --port 8010`.
+
+Then point OpenCode at the URL. The token stays in the environment, never in
+the config file:
+
+```console
+$ export RACKHOUND_MCP_TOKEN="<the token from the file>"
+```
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "rackhound": {
+        "type": "remote",
+        "url": "http://127.0.0.1:8010/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:RACKHOUND_MCP_TOKEN}"
+        }
+      }
+    }
+  }
+}
+```
+
+`opencode mcp list` should show `rackhound` connected. A request without the
+token gets `401`, and the server refuses to bind without a token file, loopback
+or not.
+
+### What the agent gets
+
+| Tool | What it does |
+| --- | --- |
+| `find_machines` | Filter by hardware minimums, place and text |
+| `machine_detail` | One machine, by canonical ID or name |
+| `catalog_status` | Build time, age, counts, data issues |
+| `locations` | The location tree with readable paths |
+| `device_summary` | Device models and how many machines carry them |
+
+Every result carries `catalog_built_at` and `age_days`, and serial numbers are
+stripped. `run_sql` is not registered by default; add `--sql` (or
+`RACKHOUND_MCP_SQL=1`) and set `sql = true` on a token to expose it.
 
 If you serve a modified build to other people, the AGPL asks you to offer them
 the source.
