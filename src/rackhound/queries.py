@@ -30,6 +30,7 @@ class FindSpec:
     make: str | None = None
     model: str | None = None
     datacentre: tuple[str, ...] = ()
+    rack: str | None = None
     location: str | None = None
     media: tuple[str, ...] = ()
     nvme_gte: int | None = None
@@ -95,7 +96,8 @@ FROM machine m
 LEFT JOIN dev d ON d.machine_id = m.canonical_id
 LEFT JOIN location l ON l.id = m.location_id
 LEFT JOIN (
-    SELECT machine_id, max(datacentre) AS datacentre, max(rack) AS rack
+    SELECT machine_id, max(datacentre) AS datacentre, max(rack) AS rack,
+           max(frame) AS frame, max(shelf) AS shelf, max(slot) AS slot
     FROM placement GROUP BY machine_id
 ) p ON p.machine_id = m.canonical_id
 """
@@ -183,9 +185,24 @@ def build_find(
     if spec.model:
         where.append("m.model LIKE ?")
         params.append(f"%{spec.model}%")
+    if spec.rack:
+        from rackhound.locations import matching_ids
+
+        if connection is None:
+            raise ValueError("rack filtering needs a connection")
+        clause = "p.rack LIKE ?"
+        params.append(f"%{spec.rack}%")
+        rack_ids = matching_ids(connection, spec.rack, kind="rack")
+        if rack_ids:
+            clause += " OR m.location_id IN (" + ",".join("?" * len(rack_ids)) + ")"
+            params.extend(rack_ids)
+        where.append(f"({clause})")
     if spec.location:
-        where.append("(l.name LIKE ? OR p.rack LIKE ? OR p.datacentre LIKE ?)")
-        params.extend([f"%{spec.location}%"] * 3)
+        where.append(
+            "(l.name LIKE ? OR p.rack LIKE ? OR p.datacentre LIKE ? "
+            "OR p.frame LIKE ? OR p.shelf LIKE ? OR p.slot LIKE ?)"
+        )
+        params.extend([f"%{spec.location}%"] * 6)
     if spec.datacentre:
         from rackhound.locations import descendant_ids
 

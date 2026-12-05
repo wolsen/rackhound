@@ -118,6 +118,23 @@ $ rackhound find --device bluefield2
 
 A bare `--memory` number means GiB. `--cpu` is an alias for `--threads`.
 
+## Locations
+
+```console
+$ rackhound find --datacentre TEL-L10
+$ rackhound find --rack R12
+$ rackhound find --location F12
+```
+
+`--datacentre` uses the lab resource's datacentre (or a location subtree);
+`--location` is a substring match over datacentre, rack, frame, shelf, slot and
+the machine's own location name.
+
+C3 does **not** expose a rack through its API. It provides a datacentre and a
+`frame`/`shelf`/`partition` triple, so on a C3-only catalog `--rack` returns
+nothing and a frame is found with `--location F12`. Rack rows appear as soon as
+a local placement ledger supplies them.
+
 
 The runtime CLI is read-only and has one HTTP verb removed from the codebase
 entirely: there is no sync command (ADR-0004).

@@ -175,6 +175,9 @@ def find(
     make: str | None = typer.Option(None, "--make"),
     model: str | None = typer.Option(None, "--model"),
     datacentre: list[str] = typer.Option([], "--datacentre", "--dc"),
+    rack: str | None = typer.Option(
+        None, "--rack", help="rack name (from placement data); substring match"
+    ),
     location: str | None = typer.Option(None, "--location", help="substring match"),
     media: list[str] = typer.Option([], "--media", help="nvme, ssd, rotational"),
     nvme: list[str] = typer.Option(
@@ -244,6 +247,7 @@ def find(
             make=make,
             model=model,
             datacentre=tuple(datacentre),
+            rack=rack,
             location=location,
             media=tuple(media),
             nvme_gte=nvme_count,

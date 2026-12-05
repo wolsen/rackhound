@@ -104,6 +104,12 @@ def test_datacentre(catalog: sqlite3.Connection):
     assert ids(run_find(catalog, FindSpec(datacentre=("TOR3",)))) == {"202410-35902"}
 
 
+def test_rack_and_location_filters(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(rack="R12"))) == {"202410-35902"}
+    assert run_find(catalog, FindSpec(rack="R99")) == []
+    assert ids(run_find(catalog, FindSpec(location="F03"))) == {"202410-35902"}
+
+
 def test_text_search(catalog: sqlite3.Connection):
     assert ids(run_find(catalog, FindSpec(text="PM9A3"))) == {"202410-35902"}
     assert ids(run_find(catalog, FindSpec(text="Dell"))) == {

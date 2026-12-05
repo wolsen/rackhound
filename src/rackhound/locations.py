@@ -79,6 +79,21 @@ def descendant_ids(connection: sqlite3.Connection, name: str) -> list[int]:
     return [int(row["id"]) for row in rows]
 
 
+def matching_ids(
+    connection: sqlite3.Connection, pattern: str, *, kind: str | None = None
+) -> list[int]:
+    """Ids of locations whose name matches, plus everything beneath them."""
+
+    rows = connection.execute(
+        "SELECT id, name FROM location WHERE name LIKE ? AND (? IS NULL OR kind = ?)",
+        (f"%{pattern}%", kind, kind),
+    ).fetchall()
+    found: list[int] = []
+    for row in rows:
+        found.extend(descendant_ids(connection, row["name"]))
+    return sorted(set(found))
+
+
 def placement_of(connection: Any, canonical_id: str) -> dict[str, Any] | None:
     row = connection.execute(
         "SELECT * FROM placement WHERE machine_id = ? ORDER BY id DESC LIMIT 1",
