@@ -43,7 +43,13 @@ class Settings(BaseSettings):
     request_timeout: float = 30.0
     stale_after_days: int = 7
 
-    @field_validator("config_dir", "data_dir", "cache_dir", "db_path")
+    # Build-host HTTP cache: warm rebuilds make almost no requests.
+    http_cache: bool = True
+    http_cache_ttl: int = 900
+    http_cache_dir: Path | None = None
+    http_cache_refresh: bool = False
+
+    @field_validator("config_dir", "data_dir", "cache_dir", "db_path", "http_cache_dir")
     @classmethod
     def _expand(cls, value: Path | None) -> Path | None:
         return value.expanduser() if value is not None else None
@@ -51,6 +57,10 @@ class Settings(BaseSettings):
     @property
     def session_file(self) -> Path:
         return self.config_dir / "session"
+
+    @property
+    def http_cache_path(self) -> Path:
+        return self.http_cache_dir or (self.cache_dir / "http")
 
     @property
     def database(self) -> Path:

@@ -20,6 +20,7 @@ import httpx
 
 from rackhound.sources import allowlist
 from rackhound.sources.allowlist import ParamError
+from rackhound.sources.cache import HttpCache
 
 
 class C3Error(RuntimeError):
@@ -65,8 +66,11 @@ class C3Client:
     max_retries: int = 3
     sleep: Callable[[float], None] = time.sleep
     user_agent: str = "rackhound/0.1 (+build)"
+    cache: HttpCache | None = None
 
     _http: httpx.Client = field(init=False, repr=False)
+    requests: int = field(init=False, default=0)
+    cache_hits: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
         self.base_url = self.base_url.rstrip("/")
@@ -113,10 +117,28 @@ class C3Client:
             # Defence in depth: a caller cannot smuggle the cookie elsewhere.
             raise C3Error(f"refusing to send credentials to {target!r}")
 
+        key = self.cache.key(path, params) if self.cache else None
+        entry = self.cache.load(key) if (self.cache and key) else None
+        if entry is not None and self.cache is not None and self.cache.fresh(entry):
+            self.cache_hits += 1
+            return json.loads(entry.body)
+
+        extra_headers: dict[str, str] = {}
+        if entry is not None:
+            if entry.etag:
+                extra_headers["If-None-Match"] = entry.etag
+            if entry.last_modified:
+                extra_headers["If-Modified-Since"] = entry.last_modified
+
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
+            self.requests += 1
             try:
-                response = self._http.get(path, params=params)  # type: ignore[arg-type]
+                response = self._http.get(
+                    path,
+                    params=params,  # type: ignore[arg-type]
+                    headers=extra_headers,
+                )
             except httpx.HTTPError as exc:
                 last_error = exc
                 if attempt < self.max_retries:
@@ -125,6 +147,10 @@ class C3Client:
                 raise C3ServerError(f"request failed: {exc}") from exc
 
             status = response.status_code
+            if status == 304 and entry is not None and self.cache and key:
+                self.cache.touch(key, entry=entry)
+                self.cache_hits += 1
+                return json.loads(entry.body)
             if status in (301, 302, 303, 307, 308):
                 raise C3AuthError(f"redirected, not followed; {_DEAD_SESSION}")
             if status == 401:
@@ -158,6 +184,13 @@ class C3Client:
             if status >= 300:  # pragma: no cover - defensive
                 raise C3Error(f"unexpected {status} from {path}")
 
+            if self.cache and key:
+                self.cache.store(
+                    key,
+                    response.content,
+                    etag=response.headers.get("ETag"),
+                    last_modified=response.headers.get("Last-Modified"),
+                )
             try:
                 return response.json()
             except json.JSONDecodeError as exc:
@@ -252,7 +285,26 @@ class C3Client:
         """
 
         path = f"/api/v2/submissions/{report_id}/download/"
-        response = self._http.get(path, params={"type": "json_slim"})
+        params = {"type": "json_slim"}
+        key = self.cache.key(path, params) if self.cache else None
+        entry = self.cache.load(key) if (self.cache and key) else None
+        if entry is not None and self.cache is not None and self.cache.fresh(entry):
+            self.cache_hits += 1
+            return self._parse_report(report_id, entry.body)
+
+        extra_headers: dict[str, str] = {}
+        if entry is not None:
+            if entry.etag:
+                extra_headers["If-None-Match"] = entry.etag
+            if entry.last_modified:
+                extra_headers["If-Modified-Since"] = entry.last_modified
+
+        self.requests += 1
+        response = self._http.get(path, params=params, headers=extra_headers)
+        if response.status_code == 304 and entry is not None and self.cache and key:
+            self.cache.touch(key, entry=entry)
+            self.cache_hits += 1
+            return self._parse_report(report_id, entry.body)
         if response.status_code in (301, 302, 303, 307, 308):
             raise C3AuthError(f"redirected, not followed; {_DEAD_SESSION}")
         if response.status_code == 401:
@@ -265,6 +317,17 @@ class C3Client:
             )
 
         body = response.content
+        if self.cache and key:
+            self.cache.store(
+                key,
+                body,
+                etag=response.headers.get("ETag"),
+                last_modified=response.headers.get("Last-Modified"),
+            )
+        return self._parse_report(report_id, body)
+
+    @staticmethod
+    def _parse_report(report_id: int, body: bytes) -> object:
         if body[:6] == b"\xfd7zXZ\x00":
             try:
                 body = lzma.decompress(body)

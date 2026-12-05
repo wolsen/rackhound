@@ -40,6 +40,7 @@ from rackhound.models import (
 from rackhound.progress import Progress
 from rackhound.sources import allowlist
 from rackhound.sources.c3 import C3Client, C3Error
+from rackhound.sources.cache import HttpCache
 from rackhound.units import SizeError, parse_bytes, parse_int
 
 REPORT_MODES = ("none", "summary", "full")
@@ -821,11 +822,21 @@ def _pull(
     counts: dict[str, int] = {}
     now = utcnow()
 
+    cache = (
+        HttpCache(
+            settings.http_cache_path,
+            ttl=settings.http_cache_ttl,
+            refresh=settings.http_cache_refresh,
+        )
+        if settings.http_cache
+        else None
+    )
     with C3Client(
         base_url=settings.base_url,
         session_id=session,
         timeout=settings.request_timeout,
         page_limit=settings.page_limit,
+        cache=cache,
     ) as client:
         progress.start("Discovering machines")
         client.check()
@@ -1030,6 +1041,8 @@ def _pull(
                 progress.advance()
             progress.finish()
 
+        counts["http_requests"] = client.requests
+        counts["http_cache_hits"] = client.cache_hits
         counts["reports"] = sum(len(value) for value in reports.values())
         counts["reports_full"] = full_used
         counts["report_devices"] = full_devices
@@ -1261,6 +1274,28 @@ def main(argv: list[str] | None = None) -> int:
         default="auto",
         help="progress on a terminal, plain timed lines, or silent",
     )
+    parser.add_argument(
+        "--cache-ttl",
+        type=int,
+        metavar="SECONDS",
+        help="reuse cached responses younger than this (default 900)",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        metavar="PATH",
+        help="where to keep cached responses",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="neither read nor write the response cache",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="revalidate cached responses instead of trusting the TTL",
+    )
     args = parser.parse_args(argv)
 
     settings = Settings()
@@ -1283,6 +1318,14 @@ def main(argv: list[str] | None = None) -> int:
             profile.ports = args.ports
         if args.pacing is not None:
             profile.pacing = args.pacing
+        if args.cache_ttl is not None:
+            settings.http_cache_ttl = args.cache_ttl
+        if args.cache_dir is not None:
+            settings.http_cache_dir = args.cache_dir
+        if args.no_cache:
+            settings.http_cache = False
+        if args.refresh:
+            settings.http_cache_refresh = True
         profile.keep_raw = not args.no_raw
 
         run_build(

@@ -166,7 +166,8 @@ SLIM = {
 
 class FakeClient:
     def __init__(self, **kwargs) -> None:
-        pass
+        self.requests = 0
+        self.cache_hits = 0
 
     def __enter__(self):
         return self
@@ -211,6 +212,7 @@ def built(tmp_path: Path, monkeypatch) -> Path:
         base_url="https://c3.example",
         session_id=SecretStr("test-session"),
         db_path=tmp_path / "catalog.sqlite",
+        http_cache=False,
     )
     profile = build.Profile(
         name="test",
