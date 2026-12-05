@@ -213,7 +213,9 @@ def test_jsonl_starts_with_a_meta_record(catalog_path):
 
 
 def test_show_wraps_the_machine_in_an_envelope(catalog_path):
-    result = invoke("show", "202410-35902", "--db", str(catalog_path))
+    result = invoke(
+        "show", "202410-35902", "--db", str(catalog_path), "--format", "json"
+    )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
     assert payload["machine"]["canonical_id"] == "202410-35902"
@@ -231,3 +233,37 @@ def test_dump_meta_has_no_age(catalog_path, tmp_path):
     assert meta["machines"] == 4
     assert meta["schema_version"] == 7
     assert "age_days" not in meta
+
+
+def test_show_defaults_to_a_text_summary(catalog_path):
+    result = invoke("show", "202410-35902", "--db", str(catalog_path))
+    assert result.exit_code == 0, result.output
+    assert "202410-35902  devastator" in result.output
+    assert "Dell PowerEdge R760" in result.output
+    assert "128 GiB" in result.output
+    assert '"devices"' not in result.output
+
+
+def test_show_groups_peripherals_by_model(catalog_path):
+    result = invoke("show", "202410-35902", "--db", str(catalog_path))
+    assert result.exit_code == 0, result.output
+    # Two ConnectX-7 rows, four rotational disks: one line each.
+    assert "2x Mellanox ConnectX-7" in result.output
+    assert "4x Seagate Exos X16 (rotational" in result.output
+    assert "2x NVIDIA A100" in result.output
+    assert "2x Samsung PM9A3 (nvme" in result.output
+    # A USB stick is not a NIC or a disk.
+    assert "1x SanDisk Ultra (usb)" in result.output
+
+
+def test_show_rejects_unknown_formats(catalog_path):
+    result = invoke(
+        "show", "202410-35902", "--db", str(catalog_path), "--format", "csv"
+    )
+    assert result.exit_code != 0
+
+
+def test_find_still_accepts_the_old_table_name(catalog_path):
+    result = invoke("find", "--db", str(catalog_path), "--format", "table")
+    assert result.exit_code == 0, result.output
+    assert "machine" in result.output

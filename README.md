@@ -55,8 +55,13 @@ $ rackhound show 202410-35902
 ```
 
 `status` tells you how old the catalog is and whether it found any problems in
-the data. `find` lists matching machines. `show` dumps everything known about
-one machine: placement, devices, DIMMs, links, ports.
+the data. `find` lists matching machines. `show` prints a summary of one
+machine: what it is, where it lives, and which NICs, disks, GPUs and memory it
+has, grouped by model rather than listed device by device.
+
+Both commands print text by default and take `--format json`, `jsonl` or (for
+`find`) `csv` when you want the full record. Every format reports the catalog's
+build time and age.
 
 ## Searching
 

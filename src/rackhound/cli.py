@@ -20,6 +20,7 @@ from rackhound.config import ConfigError, Settings
 from rackhound.dump import dump_all
 from rackhound.provenance import provenance
 from rackhound.queries import FindSpec, counts, run_find, show_machine
+from rackhound.render import render_machine
 from rackhound.units import SizeError, format_bytes, parse_bytes
 
 app = typer.Typer(
@@ -28,7 +29,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
-OUTPUTS = ("table", "json", "jsonl", "csv")
+OUTPUTS = ("text", "json", "jsonl", "csv")
 
 
 def _settings(database: Path | None) -> Settings:
@@ -263,12 +264,14 @@ def find(
         None, "--sql", help="read-only SQL escape hatch"
     ),
     output_format: str = typer.Option(
-        "table", "--format", "-f", help="table, json, jsonl, csv"
+        "text", "--format", "-f", help="text, json, jsonl, csv"
     ),
     database: Path | None = typer.Option(None, "--db"),
 ) -> None:
     """Filter machines in the catalog."""
 
+    if output_format == "table":  # the old name for text
+        output_format = "text"
     if output_format not in OUTPUTS:
         _fail(f"unknown format {output_format!r}; use {', '.join(OUTPUTS)}")
     try:
@@ -329,10 +332,12 @@ def find(
 @app.command()
 def show(
     canonical_id: str = typer.Argument(..., help="machine canonical ID"),
-    output_format: str = typer.Option("json", "--format", "-f", help="json, jsonl"),
+    output_format: str = typer.Option(
+        "text", "--format", "-f", help="text, json, jsonl"
+    ),
     database: Path | None = typer.Option(None, "--db"),
 ) -> None:
-    """Show everything known about one machine."""
+    """Show one machine, summarised by default."""
 
     connection, _ = _open(database)
     try:
@@ -345,6 +350,11 @@ def show(
         _fail(f"no machine {canonical_id!r} in the catalog")
         return  # pragma: no cover
 
+    if output_format not in ("text", "json", "jsonl"):
+        _fail(f"unknown format {output_format!r}; use text, json, jsonl")
+    if output_format == "text":
+        typer.echo(render_machine(record))
+        return
     if output_format == "jsonl":
         typer.echo(json.dumps(_meta_line(meta, 1), ensure_ascii=False))
         typer.echo(json.dumps(record, ensure_ascii=False, default=str))
