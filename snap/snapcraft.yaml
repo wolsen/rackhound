@@ -12,7 +12,7 @@ description: |
 license: AGPL-3.0-only
 base: core24
 confinement: strict
-grade: devel
+grade: stable
 
 apps:
   rackhound:
