@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         [
             f"base branch: {base:.2f}%",
             f"this branch: {head:.2f}%",
-            f"change: {drop:+.2f} points",
+            f"change: {head - base:+.2f} points",
             f"verdict: {verdict}",
         ]
     )
