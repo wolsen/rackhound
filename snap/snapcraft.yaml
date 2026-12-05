@@ -103,7 +103,9 @@ parts:
               f"delete {path} and rebuild it"
           )
       PY
-        install -m 600 "$catalog" "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"
+        # 0644, not the builder's 0600: the snap runs as the invoking user,
+        # and the file lives in a root-owned read-only image anyway.
+        install -m 644 "$catalog" "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"
       else
         set -- \
           --profile "${RACKHOUND_CATALOG_PROFILE:-profiles/default.toml}" \
@@ -115,4 +117,5 @@ parts:
           set -- "$@" --reports "$RACKHOUND_CATALOG_REPORTS"
         fi
         "$CRAFT_PART_INSTALL/bin/python3" scripts/build_catalog.py "$@"
+        chmod 644 "$CRAFT_PART_INSTALL/share/rackhound/catalog.sqlite"
       fi
