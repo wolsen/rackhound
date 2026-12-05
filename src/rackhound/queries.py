@@ -42,6 +42,7 @@ class FindSpec:
     gpu_models: tuple[str | tuple[str, int], ...] = ()
     nic_models: tuple[str | tuple[str, int], ...] = ()
     device_models: tuple[str | tuple[str, int], ...] = ()
+    attached: bool = False
     text: str | None = None
     host: str | None = None
     link_kind: str | None = None
@@ -219,6 +220,13 @@ def build_find(
             params.extend(location_ids)
         where.append(f"({clause})")
 
+    if spec.attached:
+        where.append(
+            "EXISTS (SELECT 1 FROM placement pl "
+            "WHERE pl.machine_id = m.canonical_id "
+            "AND (pl.switch_make IS NOT NULL OR pl.switch_ip IS NOT NULL "
+            "OR pl.switch_port IS NOT NULL))"
+        )
     if spec.media:
         clauses = []
         for name in spec.media:

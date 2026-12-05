@@ -195,6 +195,9 @@ def find(
     device: list[str] = typer.Option(
         [], "--device", help="model pattern in any device class"
     ),
+    attached: bool = typer.Option(
+        False, "--attached", help="only machines with a switch/fabric port"
+    ),
     text: str | None = typer.Option(None, "--text", help="full-text search"),
     host: str | None = typer.Option(
         None, "--host", help="match the device ID or label (substring)"
@@ -259,6 +262,7 @@ def find(
             gpu_models=gpu_models,
             nic_models=nic_models,
             device_models=tuple(value for value in device if value.strip()),
+            attached=attached,
             text=text,
             host=host,
             link_kind=link_kind,

@@ -93,6 +93,14 @@ def test_hardware_type_query(catalog_path):
     assert [record["canonical_id"] for record in records] == ["202410-35902"]
 
 
+def test_attached_flag(catalog_path):
+    result = invoke("find", "--db", str(catalog_path), "--attached", "--format", "json")
+    assert result.exit_code == 0, result.output
+    assert [row["canonical_id"] for row in json.loads(result.output)] == [
+        "202410-35902"
+    ]
+
+
 def test_rack_filter(catalog_path):
     result = invoke(
         "find", "--db", str(catalog_path), "--rack", "R12", "--format", "json"

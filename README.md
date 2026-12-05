@@ -118,6 +118,18 @@ $ rackhound find --device bluefield2
 
 A bare `--memory` number means GiB. `--cpu` is an alias for `--threads`.
 
+Counts are PCI network **functions**, not physical cards: a four-port card is
+four devices. `--attached` selects machines with a recorded switch port (the
+lab provisioning uplink):
+
+```console
+$ rackhound find --nic 2 --attached
+```
+
+The submitted report has no per-NIC link state or speed. Nominal capability is
+in the model string (`ConnectX-6`, `25/10GE`); measured link speed requires a
+local scan.
+
 ## Locations
 
 ```console
