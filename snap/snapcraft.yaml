@@ -73,6 +73,10 @@ parts:
       # The MCP server is a second distribution built from the same tree.
       "$CRAFT_PART_INSTALL/bin/python3" -m pip install \
         --no-deps ./packaging/rackhound-mcp
+      # pip bakes in the build-time interpreter path; use the snap's python,
+      # as the python plugin does for the core console script.
+      sed -i '1s|^#!.*|#!/usr/bin/env python3|' \
+        "$CRAFT_PART_INSTALL/bin/rackhound-mcp"
       mkdir -p "$CRAFT_PART_INSTALL/share/rackhound"
 
       # A staged catalog short-circuits the download. Build one once into
