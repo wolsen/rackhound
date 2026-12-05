@@ -46,6 +46,10 @@ packages = ["src/rackhound"]
 # The MCP server is AGPL and ships as rackhound-mcp (ADR-0030).
 exclude = ["src/rackhound/mcp"]
 
+[tool.hatch.build.targets.sdist]
+# Same reason as the wheel: keep the GPL sdist free of AGPL sources.
+exclude = ["src/rackhound/mcp"]
+
 [tool.hatch.build.targets.wheel.force-include]
 "src/rackhound/schema.sql" = "rackhound/schema.sql"
 

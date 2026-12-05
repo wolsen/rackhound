@@ -27,3 +27,6 @@ Source = "https://github.com/wolsen/rackhound"
 # carries only rackhound/mcp, which the core wheel excludes.
 [tool.hatch.build.targets.wheel]
 force-include = { "../../src/rackhound/mcp" = "rackhound/mcp" }
+
+[tool.hatch.build.targets.sdist]
+force-include = { "../../src/rackhound/mcp" = "rackhound/mcp" }
