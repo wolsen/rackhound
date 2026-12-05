@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from rackhound import db
+from rackhound.text import normalise_pattern
 
 
 def _execute(connection: sqlite3.Connection, sql: str, params=()) -> None:
@@ -124,8 +125,7 @@ def populate(connection: sqlite3.Connection) -> None:
         "WHERE canonical_id = '202410-35902'"
     )
     connection.execute(
-        "UPDATE machine SET device_id = 'dl380-01' "
-        "WHERE canonical_id = '202310-00001'"
+        "UPDATE machine SET device_id = 'dl380-01' WHERE canonical_id = '202310-00001'"
     )
 
     connection.execute(
@@ -220,15 +220,46 @@ def populate(connection: sqlite3.Connection) -> None:
             "Intel",
             "AX210",
         ),
+        (
+            9,
+            "network||unknown|Mellanox|ConnectX-7",
+            "network",
+            None,
+            "pci",
+            "unknown",
+            "Mellanox",
+            "ConnectX-7",
+        ),
+        (
+            10,
+            "network||unknown|Mellanox|BlueField-2",
+            "network",
+            None,
+            "pci",
+            "unknown",
+            "Mellanox",
+            "BlueField-2",
+        ),
     ]
     for model_id, key, category, subsystem, bus, media, vendor, model in models:
         connection.execute(
             """
             INSERT INTO device_model
-                (id, normalized_key, category, subsystem, bus, media, vendor, model)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (id, normalized_key, category, subsystem, bus, media, vendor,
+                 model, search_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (model_id, key, category, subsystem, bus, media, vendor, model),
+            (
+                model_id,
+                key,
+                category,
+                subsystem,
+                bus,
+                media,
+                vendor,
+                model,
+                normalise_pattern(f"{vendor} {model}"),
+            ),
         )
 
     instances = [
@@ -242,6 +273,9 @@ def populate(connection: sqlite3.Connection) -> None:
         ("202410-35902", 7, 1, None, None, None, "c3-report"),
         ("202310-00001", 6, 1, None, None, None, "c3-report"),
         ("202310-00001", 8, 1, None, None, None, "c3-report"),
+        ("202410-35902", 9, 1, None, None, None, "c3-report"),
+        ("202410-35902", 10, 1, None, None, None, "c3-report"),
+        ("202310-00001", 9, 1, None, None, None, "c3-report"),
     ]
     for machine_id, model_id, count, size, rotational, serial, source in instances:
         connection.execute(

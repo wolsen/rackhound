@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from rackhound import arch
+from rackhound.text import normalise_pattern
 
 
 class StaleCatalog(RuntimeError):
@@ -35,6 +36,11 @@ class FindSpec:
     rotational_gte: int | None = None
     gpu: int | None = None
     nic: int | None = None
+    nvme_models: tuple[str, ...] = ()
+    rotational_models: tuple[str, ...] = ()
+    gpu_models: tuple[str, ...] = ()
+    nic_models: tuple[str, ...] = ()
+    device_models: tuple[str, ...] = ()
     text: str | None = None
     host: str | None = None
     link_kind: str | None = None
@@ -105,6 +111,31 @@ _ORDERS = {
 def _fts_query(text: str) -> str:
     words = [word for word in text.replace('"', " ").split() if word]
     return " ".join(f'"{word}"' for word in words) or '""'
+
+
+_DEVICE_MATCH = """
+EXISTS (
+    SELECT 1
+    FROM device_instance di_m
+    JOIN device_model dm_m ON dm_m.id = di_m.device_model_id
+    WHERE di_m.machine_id = m.canonical_id
+      AND dm_m.search_key LIKE ?
+      {extra}
+)
+"""
+
+
+def _device_patterns(
+    where: list[str], params: list[Any], patterns: tuple[str, ...], extra: str
+) -> None:
+    """Require one matching device per pattern; repeated patterns are ANDed."""
+
+    for pattern in patterns:
+        needle = normalise_pattern(pattern)
+        if not needle:
+            continue
+        where.append(_DEVICE_MATCH.format(extra=extra))
+        params.append(f"%{needle}%")
 
 
 def build_find(
@@ -186,6 +217,31 @@ def build_find(
     if spec.nic is not None:
         where.append("coalesce(d.nic, 0) >= ?")
         params.append(spec.nic)
+    _device_patterns(
+        where,
+        params,
+        spec.nvme_models,
+        "AND dm_m.category = 'storage'",
+    )
+    _device_patterns(
+        where,
+        params,
+        spec.rotational_models,
+        "AND dm_m.category = 'storage' AND di_m.rotational = 1",
+    )
+    _device_patterns(
+        where,
+        params,
+        spec.gpu_models,
+        "AND dm_m.subsystem = 'gpu' AND dm_m.category IN ('accelerator', 'video')",
+    )
+    _device_patterns(
+        where,
+        params,
+        spec.nic_models,
+        "AND dm_m.category = 'network' AND coalesce(dm_m.subsystem, '') <> 'wireless'",
+    )
+    _device_patterns(where, params, spec.device_models, "")
     if spec.host:
         where.append("(m.device_id LIKE ? OR m.label LIKE ?)")
         params.extend([f"%{spec.host}%", f"%{spec.host}%"])

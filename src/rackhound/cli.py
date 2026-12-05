@@ -54,6 +54,31 @@ def _fail(message: str) -> None:
     raise typer.Exit(code=1)
 
 
+def _memory_bytes(value: str | None) -> int | None:
+    """Bare numbers on the command line mean GiB; units are explicit otherwise."""
+
+    if not value:
+        return None
+    text = value.strip()
+    return parse_bytes(f"{text}GiB" if text.isdigit() else text)
+
+
+def _count_and_patterns(values: list[str]) -> tuple[int | None, tuple[str, ...]]:
+    """A numeric argument is a count floor; anything else is a model pattern."""
+
+    count: int | None = None
+    patterns: list[str] = []
+    for value in values:
+        text = value.strip()
+        if not text:
+            continue
+        if text.isdigit():
+            count = max(count or 0, int(text))
+        else:
+            patterns.append(text)
+    return count, tuple(patterns)
+
+
 def _rows_as_dicts(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
@@ -123,22 +148,36 @@ def find(
         [], "--category", "-c", help="server, laptop, ..."
     ),
     arch: list[str] = typer.Option([], "--arch", "-a", help="amd64, arm64, ..."),
+    cpu: int | None = typer.Option(
+        None, "--cpu", help="at least this many CPU threads (alias of --threads)"
+    ),
     threads: int | None = typer.Option(None, "--threads", help="at least this many"),
     cores: int | None = typer.Option(None, "--cores", help="at least this many"),
     memory: str | None = typer.Option(
-        None, "--memory", help="at least this much: 64GiB, 512G"
+        None,
+        "--memory",
+        help="at least this much: 64GiB, 512G, or a bare number of GiB",
     ),
     make: str | None = typer.Option(None, "--make"),
     model: str | None = typer.Option(None, "--model"),
     datacentre: list[str] = typer.Option([], "--datacentre", "--dc"),
     location: str | None = typer.Option(None, "--location", help="substring match"),
     media: list[str] = typer.Option([], "--media", help="nvme, ssd, rotational"),
-    nvme: int | None = typer.Option(None, "--nvme", help="at least this many drives"),
-    rotational: int | None = typer.Option(
-        None, "--rotational", help="at least this many spinning disks"
+    nvme: list[str] = typer.Option(
+        [], "--nvme", help="count or model pattern: '2' or 'pm9a3'"
     ),
-    gpu: int | None = typer.Option(None, "--gpu", help="at least this many GPUs"),
-    nic: int | None = typer.Option(None, "--nic", help="at least this many wired NICs"),
+    rotational: list[str] = typer.Option(
+        [], "--rotational", help="count or model pattern"
+    ),
+    gpu: list[str] = typer.Option(
+        [], "--gpu", help="count or model pattern: '1' or 'a100'"
+    ),
+    nic: list[str] = typer.Option(
+        [], "--nic", help="count or model pattern: '2' or 'connectx7'"
+    ),
+    device: list[str] = typer.Option(
+        [], "--device", help="model pattern in any device class"
+    ),
     text: str | None = typer.Option(None, "--text", help="full-text search"),
     host: str | None = typer.Option(
         None, "--host", help="match the device ID or label (substring)"
@@ -162,7 +201,7 @@ def find(
     if output_format not in OUTPUTS:
         _fail(f"unknown format {output_format!r}; use {', '.join(OUTPUTS)}")
     try:
-        memory_bytes = parse_bytes(memory) if memory else None
+        memory_bytes = _memory_bytes(memory)
     except SizeError as exc:
         _fail(str(exc))
         return  # pragma: no cover - _fail exits
@@ -174,10 +213,18 @@ def find(
             days=settings.stale_after_days,
             allow_stale=allow_stale,
         )
+        nvme_count, nvme_models = _count_and_patterns(nvme)
+        rotational_count, rotational_models = _count_and_patterns(rotational)
+        gpu_count, gpu_models = _count_and_patterns(gpu)
+        nic_count, nic_models = _count_and_patterns(nic)
+        thread_floor = max(
+            (value for value in (cpu, threads) if value is not None), default=None
+        )
+
         spec = FindSpec(
             category=tuple(category),
             arch=tuple(arch),
-            threads_gte=threads,
+            threads_gte=thread_floor,
             cores_gte=cores,
             memory_gte=memory_bytes,
             make=make,
@@ -185,10 +232,15 @@ def find(
             datacentre=tuple(datacentre),
             location=location,
             media=tuple(media),
-            nvme_gte=nvme,
-            rotational_gte=rotational,
-            gpu=gpu,
-            nic=nic,
+            nvme_gte=nvme_count,
+            rotational_gte=rotational_count,
+            gpu=gpu_count,
+            nic=nic_count,
+            nvme_models=nvme_models,
+            rotational_models=rotational_models,
+            gpu_models=gpu_models,
+            nic_models=nic_models,
+            device_models=tuple(value for value in device if value.strip()),
             text=text,
             host=host,
             link_kind=link_kind,

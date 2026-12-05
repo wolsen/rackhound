@@ -10,6 +10,7 @@ built when the snap is built (see `adr/0019-catalog-built-at-snap-build-time.md`
 ```console
 $ rackhound find --category server --threads 32 --memory 64GiB \
       --media nvme --nvme 2 --nic 2 --gpu 1 --datacentre TOR3
+$ rackhound find --cpu 32 --memory 64 --nic connectx7 --nic bluefield2
 $ rackhound show 202410-35902
 $ rackhound status
 $ rackhound dump --out ~/.cache/rackhound/dump
@@ -104,12 +105,25 @@ your local device ledger.
 
 ## Querying
 
+Device flags take a count or a model pattern. Numbers are minimums; text is a
+case- and punctuation-insensitive match on vendor and model. Repeated patterns
+are ANDed, so each must be present:
+
+```console
+$ rackhound find --cpu 32 --memory 64 --nic connectx7 --nic bluefield2
+$ rackhound find --gpu a100 --nvme pm9a3
+$ rackhound find --device bluefield2
+```
+
+A bare `--memory` number means GiB. `--cpu` is an alias for `--threads`.
+
+
 The runtime CLI is read-only and has one HTTP verb removed from the codebase
 entirely: there is no sync command (ADR-0004).
 
 | Command | Purpose |
 | --- | --- |
-| `find` | Filter machines by category, architecture, CPU, memory, devices, location, text |
+| `find` | Filter machines by category, architecture, CPU, memory, device models, location, text |
 | `show` | Everything known about one machine, top to bottom |
 | `status` | Catalog age, build metadata, counts and data-quality findings |
 | `dump` | Write a stably ordered JSONL dump for `rg`, `jq`, `git diff` |

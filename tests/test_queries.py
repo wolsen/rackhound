@@ -66,7 +66,24 @@ def test_nic_count_excludes_wireless(catalog: sqlite3.Connection):
         "202410-35902",
         "202310-00001",
     }
-    assert ids(run_find(catalog, FindSpec(nic=2))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(nic=3))) == {"202410-35902"}
+
+
+def test_nic_model_requirements_are_anded(catalog: sqlite3.Connection):
+    spec = FindSpec(nic_models=("connectx7", "bluefield2"))
+    assert ids(run_find(catalog, spec)) == {"202410-35902"}
+
+    single = run_find(catalog, FindSpec(nic_models=("connectx-7",)))
+    assert ids(single) == {"202410-35902", "202310-00001"}
+
+
+def test_gpu_and_storage_model_patterns(catalog: sqlite3.Connection):
+    assert ids(run_find(catalog, FindSpec(gpu_models=("a100",)))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(nvme_models=("pm9a3",)))) == {"202410-35902"}
+    assert ids(run_find(catalog, FindSpec(device_models=("bluefield2",)))) == {
+        "202410-35902"
+    }
+    assert run_find(catalog, FindSpec(device_models=("astra",))) == []
 
 
 def test_datacentre(catalog: sqlite3.Connection):
@@ -116,7 +133,7 @@ def test_show_machine(catalog: sqlite3.Connection):
     assert record is not None
     assert record["memory_total_bytes"] == 137438953472
     assert record["location_path"] == "TOR3 / R12"
-    assert len(record["devices"]) == 6
+    assert len(record["devices"]) == 8
     assert record["links"][0]["related_machine_id"] == "202310-00001"
 
 

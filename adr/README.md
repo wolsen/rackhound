@@ -29,6 +29,7 @@ This directory records notable architecture decisions for this repository.
 | [0021](0021-query-flags-name-facts.md) | Query flags name the fact, not the comparison | Accepted | — |
 | [0022](0022-build-progress.md) | The build reports progress and an estimate | Accepted | — |
 | [0023](0023-machine-names.md) | Machine names are recorded as found | Accepted | — |
+| [0024](0024-device-type-filters.md) | Device filters accept a count or a model pattern | Accepted | — |
 
 ## Conventions
 

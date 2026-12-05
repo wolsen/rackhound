@@ -3,7 +3,7 @@
 -- Written once by `python -m rackhound.build` (see ADR-0019) and opened
 -- read-only at run time. Secrets are never stored here (ADR-0015).
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
@@ -125,7 +125,9 @@ CREATE TABLE device_model (
                    CHECK (media IN ('nvme','ssd','rotational','hybrid','persistent-memory','unknown')),
     vendor         TEXT,
     model          TEXT,
-    form_factor    TEXT
+    form_factor    TEXT,
+    -- Lowercased vendor+model with separators removed, for device searches.
+    search_key     TEXT
 );
 CREATE INDEX device_model_census_idx ON device_model(category, media, vendor, model);
 

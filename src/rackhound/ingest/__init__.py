@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from rackhound.text import normalise_pattern
 from rackhound.units import SizeError, parse_bytes, parse_int
 
 MEDIA = {
@@ -195,16 +196,27 @@ def upsert_device_model(
     connection.execute(
         """
         INSERT INTO device_model
-            (normalized_key, category, subsystem, bus, media, vendor, model)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+            (normalized_key, category, subsystem, bus, media, vendor, model,
+             search_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(normalized_key) DO UPDATE SET
             bus = coalesce(device_model.bus, excluded.bus),
             media = CASE
                 WHEN device_model.media = 'unknown' THEN excluded.media
                 ELSE device_model.media
-            END
+            END,
+            search_key = excluded.search_key
         """,
-        (key, category, subsystem, bus, media, vendor, model),
+        (
+            key,
+            category,
+            subsystem,
+            bus,
+            media,
+            vendor,
+            model,
+            normalise_pattern(f"{vendor or ''} {model or ''}"),
+        ),
     )
     return int(
         connection.execute(

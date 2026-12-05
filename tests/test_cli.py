@@ -72,6 +72,49 @@ def test_gpu_and_nic_flags(catalog_path):
     }
 
 
+def test_hardware_type_query(catalog_path):
+    result = invoke(
+        "find",
+        "--db",
+        str(catalog_path),
+        "--cpu",
+        "32",
+        "--memory",
+        "64GiB",
+        "--nic",
+        "connectx7",
+        "--nic",
+        "bluefield2",
+        "--format",
+        "json",
+    )
+    assert result.exit_code == 0, result.output
+    records = json.loads(result.output)
+    assert [record["canonical_id"] for record in records] == ["202410-35902"]
+
+
+def test_bare_memory_number_means_gib(catalog_path):
+    result = invoke(
+        "find", "--db", str(catalog_path), "--memory", "64", "--format", "json"
+    )
+    assert result.exit_code == 0, result.output
+    assert {row["canonical_id"] for row in json.loads(result.output)} == {
+        "202410-35902",
+        "202310-00001",
+    }
+
+
+def test_model_pattern_ignores_separators(catalog_path):
+    result = invoke(
+        "find", "--db", str(catalog_path), "--nic", "connectx-7", "--format", "json"
+    )
+    assert result.exit_code == 0, result.output
+    assert {row["canonical_id"] for row in json.loads(result.output)} == {
+        "202410-35902",
+        "202310-00001",
+    }
+
+
 def test_old_qualified_flag_is_a_usage_error(catalog_path):
     result = invoke("find", "--db", str(catalog_path), "--threads-gte", "32")
     assert result.exit_code != 0
